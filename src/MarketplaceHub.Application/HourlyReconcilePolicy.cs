@@ -49,7 +49,7 @@ public static class HourlyDecisions
     {
         WaitConfirmation => "Doğrulama bekliyor: pazaryerinde stok panelden az",
         WaitOrderSync => "Sipariş okuması bekleniyor: pazaryerinde stok panelden az",
-        InFlight => "Yolda: son 15 dakikada gönderildi ya da sonucu bekleniyor",
+        InFlight => "Yolda: gönderimi sırada, az önce gönderildi ya da sonucu bekleniyor",
         Damped => "Pazaryeri farklı gösteriyor: üç kez gönderildi, yansımadı ya da reddedildi",
         UnreadableHeld => "Okunamadı: saatlik turda gönderilmez",
         NotListed => "İlanı yok: saatlik turda gönderilmez",

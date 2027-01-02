@@ -1,6 +1,7 @@
 using System.Text.Json;
 using MarketplaceHub.Application.Tests.Contracts;
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Jobs;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -58,7 +59,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         var notice = Assert.Single(await GuardNoticesAsync(seed));
         Assert.Equal((FullStockReconcilePolicy.PriceGuardTitle, PanelNotificationSeverities.Warning), (notice.Title, notice.Severity));
         Assert.Contains("1 seçeneğin", notice.Message, StringComparison.Ordinal);
-        Assert.Contains($"Kazak A ({Model}-AM): pazaryerinde 1.500,00 TL, panelde 500,00 TL.", notice.Message, StringComparison.Ordinal);
+        Assert.Contains($"Kazak A ({Model}-AM): pazaryerinde 1500,00 TL, panelde 500,00 TL.", notice.Message, StringComparison.Ordinal);
 
         await using (var db = fixture.CreateContext())
         {
@@ -91,8 +92,60 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         Assert.Contains("pazaryerinde 900,00 TL, panelde 440,00 TL", Assert.Single(await GuardNoticesAsync(seed)).Message, StringComparison.Ordinal);
     }
 
-    // Prices still queued when the check reads (a bulk change): A-S in a dispatch, A-M in a send of several variants. Neither goes a second
-    // time nor warns, absurd or not; B-S goes, and a queued job that carries A-S's stock alone would not hold its price.
+    // Delivered between the read and the send (the owner edited it and its own send went): what the marketplace confirmed since is no
+    // difference any more, whatever the read saw.
+    [PostgreSqlFact]
+    public async Task HourlyDiff_APriceDeliveredSinceTheRead_IsNotHeldAtTheSend()
+    {
+        var seed = await CapOfOneAsync();
+        var port = new Scripted().Port("TRENDYOL");
+        var cycle = (await CycleAsync(seed))!;
+        await ReadCycleAsync(seed, port, cycle.Id, [new("A-S", 0, 0), new("A-M", 5, 5, MarketSale: 515m), new("B-S", 3, 3)]);
+        await OrdersReadAsync(seed, seed.Run.Clock.GetUtcNow());
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "plan");
+        await using (var db = fixture.CreateContext())
+            await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == seed.Variants["A-M"])
+                .ExecuteUpdateAsync(set => set.SetProperty(x => x.SalePrice, 1200m).SetProperty(x => x.ListPrice, 1300m).SetProperty(x => x.PriceVersion, 2L).SetProperty(x => x.LastSentSalePrice, 1200m).SetProperty(x => x.LastSentListPrice, 1300m));
+        seed.Run.Clock.Advance(TimeSpan.FromMinutes(1));
+        await OrdersReadAsync(seed, seed.Run.Clock.GetUtcNow());
+        await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "batch");
+        Assert.Null(JsonSerializer.Deserialize<PriceInventoryJobPayload>(Assert.Single(await BatchJobsAsync(seed)).PayloadJson)!.GuardHeldVariantIds);
+        Assert.Empty(await GuardNoticesAsync(seed));
+    }
+
+    // Two absurd prices, then only one of them, then a third beside them: what was told is not told again, the new one alone is.
+    [PostgreSqlFact]
+    public async Task HourlyDiff_TellsOnlyANewAbsurdPrice()
+    {
+        var seed = await CapOfOneAsync();
+        async Task<int> NextAsync(decimal small, decimal medium, decimal other)
+        {
+            Assert.Null((await HourAsync(seed, [new("A-S", 0, 0, MarketSale: small), new("A-M", 5, 5, MarketSale: medium), new("B-S", 3, 3, MarketSale: other)])).Breaker);
+            await using (var db = fixture.CreateContext())
+            {
+                await db.FullStockReconcileRuns.Where(x => x.TenantId == seed.Run.Tenant.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, FullStockReconcilePolicy.Completed));
+                await db.IntegrationJobs.Where(x => x.TenantId == seed.Run.Tenant.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, JobStatus.Succeeded));
+            }
+            return (await GuardNoticesAsync(seed)).Count;
+        }
+        Assert.Equal(1, await NextAsync(1500m, 1500m, 515m));
+        Assert.Equal(1, await NextAsync(515m, 1500m, 515m));
+        Assert.Equal(2, await NextAsync(1500m, 1500m, 1500m));
+        Assert.Contains(await GuardNoticesAsync(seed), notice => notice.Message.Contains("1 seçeneğin", StringComparison.Ordinal) && notice.Message.Contains($"({Model}-BS)", StringComparison.Ordinal));
+    }
+
+    // n11 showing its own campaign price is no price to compare with: a stock difference goes with its price, unheld.
+    [PostgreSqlFact]
+    public async Task HourlyDiff_ACampaignPriceTheReadCannotVouchFor_HoldsNothing()
+    {
+        var seed = await CapOfOneAsync();
+        var run = await HourAsync(seed, [new("A-S", 0, 0), new("A-M", 5, 7, MarketSale: 200m, SaleNote: MarketplaceComparisonNotes.MarketplaceDiscountShown), new("B-S", 3, 3)]);
+        Assert.Equal((null, 1, 0), (run.Breaker, run.DiffStockCount, run.PriceHeldCount));
+        Assert.Empty(await GuardNoticesAsync(seed));
+    }
+
+    // Prices still queued when the check reads (a bulk change): A-S in a price edit's dispatch, A-M in a send of several variants. Neither
+    // goes a second time nor warns, absurd or not; B-S goes, since the jobs that carry its stock alone say nothing of its price.
     [PostgreSqlTheory]
     [InlineData(JobStatus.Pending, true)]
     [InlineData(JobStatus.RetryScheduled, true)]
@@ -100,41 +153,56 @@ public sealed partial class FullStockReconcilePostgreSqlTests
     public async Task HourlyDiff_LeavesAPriceThatIsAlreadyQueued(JobStatus status, bool waits)
     {
         var seed = await CapOfOneAsync();
-        PriceInventoryPushLine Line(string key, bool priceOmitted = false) => new(seed.Variants[key], Guid.CreateVersion7(), $"B{key}", 1, 600m, 500m, "TRY", 1, 1, "hash") { PriceOmitted = priceOmitted };
-        await using (var db = fixture.CreateContext())
-        {
-            void Add(string type, string payload, string correlation)
-            {
-                var id = Guid.CreateVersion7();
-                db.IntegrationJobs.Add(new IntegrationJob
-                {
-                    Id = id,
-                    TenantId = seed.Run.Tenant.Id,
-                    ConnectionId = seed.Run.Connection.Id,
-                    JobType = type,
-                    PayloadJson = payload,
-                    PayloadHash = "h",
-                    JobDedupKey = $"k-{id:N}",
-                    EffectIdempotencyKey = $"e-{id:N}",
-                    CorrelationId = correlation,
-                    Status = status,
-                    AvailableAt = Start.AddDays(5),
-                    CreatedAt = Start.AddHours(-1),
-                    Version = 1
-                });
-            }
-            Add(MarketplaceJobTypes.StockProjectionDispatch, "{}", StockProjectionOutbox.CorrelationId(seed.Variants["A-S"]));
-            Add(MarketplaceJobTypes.PriceInventorySync, JsonSerializer.Serialize(new PriceInventoryJobPayload(Guid.CreateVersion7(), seed.Run.Connection.Id, "SUBMIT", "h", "{}", [Line("A-M"), Line("B-S", priceOmitted: true)], null, null)), "panel-send");
-            await db.SaveChangesAsync();
-        }
+        await QueuePricesAsync(seed, status);
         var run = await HourAsync(seed, [new("A-S", 0, 0, MarketSale: 485m), new("A-M", 5, 5, MarketSale: 1500m), new("B-S", 3, 3, MarketSale: 515m)]);
         Assert.Null(run.Breaker);
         var outcomes = (await LinesAsync(run.Id)).ToDictionary(line => line.VariantId, line => line.Outcome);
-        await using var check = fixture.CreateContext();
-        var batch = JsonSerializer.Deserialize<PriceInventoryJobPayload>((await check.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == seed.Run.Tenant.Id && x.JobDedupKey.StartsWith(FullStockReconcilePolicy.DedupPrefix) && x.JobType == MarketplaceJobTypes.PriceInventorySync)).PayloadJson)!;
-        Assert.Equal(waits ? 1 : 3, batch.Lines.Count);
-        Assert.Contains(batch.Lines, line => line.VariantId == seed.Variants["B-S"] && !line.PriceOmitted);
+        var batch = await CheckBatchAsync(seed);
+        Assert.Equal(waits ? 1 : 3, batch.Count);
+        Assert.False(batch[seed.Variants["B-S"]].PriceOmitted);
         Assert.Equal((waits ? HourlyDecisions.InFlight : null, waits ? HourlyDecisions.InFlight : null), (outcomes[seed.Variants["A-S"]], outcomes[seed.Variants["A-M"]]));
         Assert.Equal(waits ? 0 : 1, (await GuardNoticesAsync(seed)).Count);
+    }
+
+    // A queued price beside a stock difference: the stock goes now and its line carries the same price; an absurd one is the owner's own
+    // change under way, so it is neither held nor warned of.
+    [PostgreSqlFact]
+    public async Task HourlyDiff_AQueuedPriceBesideAStockDifference_WarnsOfNothing()
+    {
+        var seed = await CapOfOneAsync();
+        await QueuePricesAsync(seed, JobStatus.Pending);
+        var run = await HourAsync(seed, [new("A-S", 0, 0), new("A-M", 5, 7, MarketSale: 1500m), new("B-S", 3, 3)]);
+        Assert.Equal((null, 1, 0), (run.Breaker, run.DiffStockCount, run.PriceHeldCount));
+        var line = Assert.Single(await CheckBatchAsync(seed)).Value;
+        Assert.Equal((seed.Variants["A-M"], false, false), (line.VariantId, line.PriceOmitted, line.QuantityOmitted));
+        Assert.Empty(await GuardNoticesAsync(seed));
+    }
+
+    private async Task<Dictionary<Guid, PriceInventoryPushLine>> CheckBatchAsync(Seed seed)
+    {
+        await using var db = fixture.CreateContext();
+        var batch = await db.IntegrationJobs.AsNoTracking()
+            .SingleAsync(x => x.TenantId == seed.Run.Tenant.Id && x.JobDedupKey.StartsWith(FullStockReconcilePolicy.DedupPrefix) && x.JobType == MarketplaceJobTypes.PriceInventorySync);
+        return JsonSerializer.Deserialize<PriceInventoryJobPayload>(batch.PayloadJson)!.Lines.ToDictionary(line => line.VariantId);
+    }
+
+    private async Task QueuePricesAsync(Seed seed, JobStatus status)
+    {
+        var (tenantId, connectionId) = (seed.Run.Tenant.Id, seed.Run.Connection.Id);
+        PriceInventoryPushLine Line(string key, bool priceOmitted = false) => new(seed.Variants[key], Guid.CreateVersion7(), $"B{key}", 1, 600m, 500m, "TRY", 1, 1, "hash") { PriceOmitted = priceOmitted };
+        string Payload(params PriceInventoryPushLine[] lines) => JsonSerializer.Serialize(new PriceInventoryJobPayload(Guid.CreateVersion7(), connectionId, "SUBMIT", "h", "{}", lines, null, null));
+        await using var db = fixture.CreateContext();
+        void Add(string type, string payload, string correlation)
+        {
+            var job = IntegrationJobFactory.New(new IntegrationJobRequest(tenantId, connectionId, type, payload, $"k-{Guid.NewGuid():N}", correlation, Start.AddDays(5)) { CreatedAt = Start.AddHours(-1) });
+            job.Status = status;
+            db.IntegrationJobs.Add(job);
+        }
+        string Dispatch(string key, string source) => JsonSerializer.Serialize(new { variantId = seed.Variants[key], sourceEventId = source });
+        Add(MarketplaceJobTypes.StockProjectionDispatch, Dispatch("A-S", $"price:{Guid.NewGuid():N}:p2"), StockProjectionOutbox.CorrelationId(seed.Variants["A-S"]));
+        Add(MarketplaceJobTypes.StockProjectionDispatch, Dispatch("B-S", $"{Guid.NewGuid():D}"), StockProjectionOutbox.CorrelationId(seed.Variants["B-S"]));
+        Add(MarketplaceJobTypes.PriceInventorySync, Payload(Line("B-S", priceOmitted: true)), StockProjectionOutbox.CorrelationId(seed.Variants["B-S"]));
+        Add(MarketplaceJobTypes.PriceInventorySync, Payload(Line("A-M"), Line("B-S", priceOmitted: true)), "panel-send");
+        await db.SaveChangesAsync();
     }
 }

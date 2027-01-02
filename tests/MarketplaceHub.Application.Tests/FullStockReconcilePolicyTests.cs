@@ -98,10 +98,10 @@ public sealed class FullStockReconcilePolicyTests
     public void PriceGuardMessage_NamesTheProductsWithBothPrices()
     {
         var items = new[] { new FarPriceItem("Kazak", "KZK-1", 1500m, 150m, false), new FarPriceItem("", "KZK-2", 300m, 900m, true) };
-        Assert.Equal("Örnek Mağaza mağazasında 3 seçeneğin panel fiyatı pazaryerindekinin yarısından az ya da iki katından çok. Bu fiyatlar gönderilmedi; stoklar ve öteki fiyatlar gitti. "
+        Assert.Equal("Örnek Mağaza mağazasında 3 seçeneğin panel fiyatı pazaryerindekinin yarısından az ya da iki katından çok. Bu fiyatlar gönderilmiyor; stoklar ve öteki fiyatlar gidiyor. "
             + "Kazak (KZK-1): pazaryerinde 1500,00 TL, panelde 150,00 TL; KZK-2: liste fiyatı pazaryerinde 300,00 TL, panelde 900,00 TL; ve 1 seçenek daha. "
             + "Fiyat yanlışsa panelde düzeltin; doğruysa ürünü Platformlarda Güncelle ile gönderin.", FullStockReconcilePolicy.PriceGuardMessage("Örnek Mağaza", 3, items, ptt: false));
-        Assert.Contains("Bu ürünler gönderilmedi, ötekiler gitti.", FullStockReconcilePolicy.PriceGuardMessage("PttAVM", 2, items, ptt: true), StringComparison.Ordinal);
+        Assert.Contains("Bu ürünler gönderilmiyor, ötekiler gidiyor.", FullStockReconcilePolicy.PriceGuardMessage("PttAVM", 2, items, ptt: true), StringComparison.Ordinal);
         // The longest one fits the bell's message (2,000 characters).
         var longest = Enumerable.Repeat(new FarPriceItem(new string('a', 81), new string('b', 120), 123456.78m, 1234567.89m, true), 5).ToArray();
         Assert.True(FullStockReconcilePolicy.PriceGuardMessage(new string('m', 160), 3000, longest, ptt: false).Length <= 2000);
@@ -111,9 +111,9 @@ public sealed class FullStockReconcilePolicyTests
     public void RunOfBatch_ReadsTheRunFromTheBatchKey()
     {
         var run = Guid.CreateVersion7();
-        Assert.Equal(run, FullStockReconcilePolicy.RunOfBatch(FullStockReconcilePolicy.BatchDedupKey(run, 500)));
-        Assert.Null(FullStockReconcilePolicy.RunOfBatch("price-inventory:x"));
-        Assert.Null(FullStockReconcilePolicy.RunOfBatch(FullStockReconcilePolicy.DedupPrefix));
+        Assert.Equal(run, FullStockReconcilePolicy.RunOfBatchKey(FullStockReconcilePolicy.BatchDedupKey(run, 500)));
+        Assert.Null(FullStockReconcilePolicy.RunOfBatchKey("price-inventory:x"));
+        Assert.Null(FullStockReconcilePolicy.RunOfBatchKey(FullStockReconcilePolicy.DedupPrefix));
     }
 
     // The product file's guard: more changes than the limit or one change above the share.

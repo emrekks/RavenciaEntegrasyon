@@ -24,34 +24,36 @@
 =1  Tables[ChannelOffer].Rows[0].LastSentSalePrice
 ~          "LastSentSalePrice": 500.0000,
 =1  Tables[ChannelOffer].Rows[0].ListPrice
-~          "ListPrice": 1000.0000,
+~          "ListPrice": 1200.0000,
 =2  Tables[ChannelOffer].Rows[0].PriceVersion
 ~          "PriceVersion": 2,
 =2  Tables[ChannelOffer].Rows[0].SalePrice
-~          "SalePrice": 900.0000,
+~          "SalePrice": 1100.0000,
 =14  Tables[ChannelOffer].Rows[1].LastSentCode
 ~          "LastSentCode": "869700000001",
 ~          "LastSentListPrice": 600.0000,
 =1  Tables[ChannelOffer].Rows[1].LastSentSalePrice
 ~          "LastSentSalePrice": 500.0000,
 =1  Tables[ChannelOffer].Rows[1].ListPrice
-~          "ListPrice": 1000.0000,
+~          "ListPrice": 1200.0000,
 =2  Tables[ChannelOffer].Rows[1].PriceVersion
 ~          "PriceVersion": 2,
 =2  Tables[ChannelOffer].Rows[1].SalePrice
-~          "SalePrice": 900.0000,
+~          "SalePrice": 1100.0000,
 =14  Tables[ChannelOffer].Rows[2].LastSentCode
 ~          "LastSentCode": "869700000003",
 ~          "LastSentListPrice": 600.0000,
 =1  Tables[ChannelOffer].Rows[2].LastSentSalePrice
 ~          "LastSentSalePrice": 500.0000,
 =1  Tables[ChannelOffer].Rows[2].ListPrice
-~          "ListPrice": 1000.0000,
+~          "ListPrice": 1200.0000,
 =2  Tables[ChannelOffer].Rows[2].PriceVersion
 ~          "PriceVersion": 2,
 =2  Tables[ChannelOffer].Rows[2].SalePrice
-~          "SalePrice": 900.0000,
-=54  Tables[FullStockReconcileRun].Rows[0].CompletedAt
+~          "SalePrice": 1100.0000,
+=51  Tables[FullStockReconcileRun].Rows[0].BatchSize
+~          "BatchSize": 2,
+=2  Tables[FullStockReconcileRun].Rows[0].CompletedAt
 ~          "CompletedAt": "T+00:00:32",
 =4  Tables[FullStockReconcileRun].Rows[0].Cursor
 ~          "Cursor": 2,
@@ -81,7 +83,9 @@
 ~          "UnitCount": 2,
 =3  Tables[FullStockReconcileRun].Rows[0].UpdatedAt
 ~          "UpdatedAt": "T+00:00:32",
-=55  Tables[IntegrationJob].Rows[0]
+=3  Tables[FullStockReconcileRun].Rows[0].Version
+~          "Version": 3,
+=51  Tables[IntegrationJob].Rows[0]
 -        },
 -        {
 -          "AttemptCount": 0,
@@ -260,40 +264,28 @@
 +      ]
 +    },
 +    {
-=74  Tables[PlatformConnection].Table
--      "Table": "PanelNotification",
--      "Rows": [
--        {
--          "ActionLabel": "Bağlantıya Git",
--          "Category": "JOB",
--          "ClientKey": "job-alert:fullstock:run-1:cancelled",
--          "Count": 1,
--          "CreatedAt": "T+00:01:05",
--          "DismissedAt": null,
--          "Href": "/integrations?baglanti=connection&sekme=akis&ac=tam-uzlastirma",
--          "Id": "id3",
--          "Message": "Stok ve fiyat kontrolü iptal edildi (neden: Partinin işi iptal edildi); 0 teklif gönderildi, 2 teklif kaldı ve yeniden göndermek için yeni bir kontrol başlatmanız gerekiyor.",
--          "Payload": "{\"id\":\"job-alert:fullstock:run-1:cancelled\",\"message\":\"Stok ve fiyat kontrol\\u00FC iptal edildi (neden: Partinin i\\u015Fi iptal edildi); 0 teklif g\\u00F6nderildi, 2 teklif kald\\u0131 ve yeniden g\\u00F6ndermek i\\u00E7in yeni bir kontrol ba\\u015Flatman\\u0131z gerekiyor.\",\"kind\":\"warning\",\"createdAt\":\"2030-01-01T09:01:05+00:00\",\"read\":false,\"title\":\"Stok ve Fiyat Kontrol\\u00FC \\u0130ptal Edildi\",\"operation\":\"Stok ve Fiyat Kontrol\\u00FC\",\"href\":\"/integrations?baglanti=connection\\u0026sekme=akis\\u0026ac=tam-uzlastirma\",\"actionLabel\":\"Ba\\u011Flant\\u0131ya Git\",\"platformCode\":\"TRENDYOL\",\"connectionId\":\"connection\",\"storeName\":\"TRENDYOL\",\"groupKey\":\"job-alert:fullstock:run-1:cancelled\",\"recorded\":true,\"source\":\"Otomatik\"}",
--          "PlatformCode": "TRENDYOL",
--          "ReadAt": null,
--          "Severity": "WARNING",
--          "StoreName": "TRENDYOL",
--          "TenantId": "tenant",
--          "Title": "Stok ve Fiyat Kontrolü İptal Edildi",
--          "UpdatedAt": "T+00:01:05",
--          "UserId": null
--        }
--      ]
--    },
--    {
-=6  Tables[PlatformConnection].Rows[0].DisplayName
+=79  Tables[PanelNotification].Rows[0].ClientKey
+~          "ClientKey": "job-alert:fullstock:connection:price-guard:<held-set>",
+=1  Tables[PanelNotification].Rows[0].CreatedAt
+~          "CreatedAt": "T+00:00:32",
+=2  Tables[PanelNotification].Rows[0].Id
+~          "Id": "id2",
+~          "Message": "PTTAVM mağazasında 3 seçeneğin panel fiyatı pazaryerindekinin yarısından az ya da iki katından çok. Bu ürünler gönderilmiyor, ötekiler gidiyor. Kazak A (FSR001-AM): pazaryerinde 500,00 TL, panelde 1100,00 TL; Kazak A (FSR001-AS): pazaryerinde 500,00 TL, panelde 1100,00 TL; Kazak A (FSR001-BS): pazaryerinde 500,00 TL, panelde 1100,00 TL. Fiyat yanlışsa panelde düzeltin; doğruysa ürünü Platformlarda Güncelle ile gönderin.",
+~          "Payload": "{\"id\":\"job-alert:fullstock:connection:price-guard:<held-set>\",\"message\":\"PTTAVM ma\\u011Fazas\\u0131nda 3 se\\u00E7ene\\u011Fin panel fiyat\\u0131 pazaryerindekinin yar\\u0131s\\u0131ndan az ya da iki kat\\u0131ndan \\u00E7ok. Bu \\u00FCr\\u00FCnler g\\u00F6nderilmiyor, \\u00F6tekiler gidiyor. Kazak A (FSR001-AM): pazaryerinde 500,00 TL, panelde 1100,00 TL; Kazak A (FSR001-AS): pazaryerinde 500,00 TL, panelde 1100,00 TL; Kazak A (FSR001-BS): pazaryerinde 500,00 TL, panelde 1100,00 TL. Fiyat yanl\\u0131\\u015Fsa panelde d\\u00FCzeltin; do\\u011Fruysa \\u00FCr\\u00FCn\\u00FC Platformlarda G\\u00FCncelle ile g\\u00F6nderin.\",\"kind\":\"warning\",\"createdAt\":\"2030-01-01T09:00:32+00:00\",\"read\":false,\"title\":\"Fiyat Fark\\u0131 \\u00C7ok B\\u00FCy\\u00FCk, Onay\\u0131n\\u0131z Gerekiyor\",\"operation\":\"Stok ve Fiyat Kontrol\\u00FC\",\"href\":\"/integrations?baglanti=connection\\u0026sekme=akis\\u0026ac=tam-uzlastirma\",\"actionLabel\":\"Ba\\u011Flant\\u0131ya Git\",\"platformCode\":\"PTTAVM\",\"connectionId\":\"connection\",\"storeName\":\"PTTAVM\",\"groupKey\":\"job-alert:fullstock:connection:price-guard:<held-set>\",\"recorded\":true,\"source\":\"Otomatik\"}",
+~          "PlatformCode": "PTTAVM",
+=2  Tables[PanelNotification].Rows[0].StoreName
+~          "StoreName": "PTTAVM",
+=1  Tables[PanelNotification].Rows[0].Title
+~          "Title": "Fiyat Farkı Çok Büyük, Onayınız Gerekiyor",
+~          "UpdatedAt": "T+00:00:32",
+=11  Tables[PlatformConnection].Rows[0].DisplayName
 ~          "DisplayName": "PTTAVM",
 =10  Tables[PlatformConnection].Rows[0].PlatformCode
 ~          "PlatformCode": "PTTAVM",
 =148  Tables[ProductVariant].Rows[2].ModelCode
 ~          "ModelCode": "FSR002",
 =22  Tables[SyncCursor].Rows[0].Id
-~          "Id": "id2",
+~          "Id": "id3",
 ~          "LastAttemptAt": "T+00:00:31",
 =14  Tables[SyncCursor].Rows[0].LastSuccessAt
 ~          "LastSuccessAt": "T+00:00:33",

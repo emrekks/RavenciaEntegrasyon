@@ -203,11 +203,11 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         await SplitPttProductsAsync(seed);
         await ConfirmPricesAsync(seed, seed.Run.Connection.Id, new() { ["A-S"] = 500m, ["A-M"] = 500m, ["B-S"] = 500m });
         var port = new Scripted().Port("PTTAVM");
-        var runId = await StartChainRunAsync(seed, batchSize: 1);
+        var runId = await StartChainRunAsync(seed, batchSize: 2);
         await EditChainAsync(async db =>
         {
             await db.FullStockReconcileRuns.Where(x => x.Id == runId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Trigger, FullStockReconcilePolicy.ScheduledTrigger));
-            await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SalePrice, 900m).SetProperty(x => x.ListPrice, 1000m).SetProperty(x => x.PriceVersion, 2L));
+            await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SalePrice, 1100m).SetProperty(x => x.ListPrice, 1200m).SetProperty(x => x.PriceVersion, 2L));
         });
         await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "r1");
         await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "b1");

@@ -36,7 +36,7 @@
 =2  Runs[1].Step
 ~      "Step": 2,
 +      "Value": null,
-+      "Refusal": "409 PRODUCT_TRANSFER_PRICE_GUARD: Dosya 1 fiyatı değiştiriyor; en büyük değişim %40. Bu, gece kontrolünün onay istediği sınırı (50 fiyat ya da tek fiyatta %30) aşıyor. Hiçbir değişiklik kaydedilmedi; önizlemedeki fiyatları kontrol edip büyük fiyat değişikliğini onaylayın.",
++      "Refusal": "409 PRODUCT_TRANSFER_PRICE_GUARD: Dosya 1 fiyatı değiştiriyor; en büyük değişim %40. Bu, onayınızı isteyen sınırı (50 fiyat ya da tek fiyatta %30) aşıyor. Hiçbir değişiklik kaydedilmedi; önizlemedeki fiyatları kontrol edip büyük fiyat değişikliğini onaylayın.",
 +      "Saves": 0,
 +      "Transactions": "begun 0, committed 0, rolled back 0",
 +      "State": "9ce79f917e59b8bd"
@@ -53,7 +53,7 @@
 +    {
 +      "Step": 4,
 +      "Value": null,
-+      "Refusal": "409 PRODUCT_TRANSFER_PRICE_GUARD: Dosya 1 fiyatı değiştiriyor; en büyük değişim %94. Bu, gece kontrolünün onay istediği sınırı (50 fiyat ya da tek fiyatta %30) aşıyor. Hiçbir değişiklik kaydedilmedi; önizlemedeki fiyatları kontrol edip büyük fiyat değişikliğini onaylayın.",
++      "Refusal": "409 PRODUCT_TRANSFER_PRICE_GUARD: Dosya 1 fiyatı değiştiriyor; en büyük değişim %94. Bu, onayınızı isteyen sınırı (50 fiyat ya da tek fiyatta %30) aşıyor. Hiçbir değişiklik kaydedilmedi; önizlemedeki fiyatları kontrol edip büyük fiyat değişikliğini onaylayın.",
 +      "Saves": 0,
 +      "Transactions": "begun 0, committed 0, rolled back 0",
 +      "State": "a127911379a87927"

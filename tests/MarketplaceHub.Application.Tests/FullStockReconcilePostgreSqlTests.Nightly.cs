@@ -572,12 +572,12 @@ public sealed partial class FullStockReconcilePostgreSqlTests
     public async Task Diff_SendMissing_KeepsTheHeldPrices()
     {
         var seed = await SeedAsync();
-        await ConfirmPricesAsync(seed, seed.Run.Connection.Id, new() { ["A-S"] = 500m, ["A-M"] = 200m, ["B-S"] = 500m });
+        await PriceKnownAsync(seed, "A-S", "A-M", "B-S");
         var script = new Scripted { RefuseAll = true };
         var port = script.Port("TRENDYOL");
         var runId = await StartModeAsync(seed, FullStockReconcileModes.Diff);
         await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "read");
-        await CompleteComparisonAsync(seed, (await RunRowAsync(runId)).ReadComparisonRunId!.Value, ReadWithAmDifferent);
+        await CompleteComparisonAsync(seed, (await RunRowAsync(runId)).ReadComparisonRunId!.Value, [new("A-S", 0, 0), new("A-M", 5, 7, MarketSale: 200m), new("B-S", 3, 3)]);
         await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "plan");
         await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "batch");
         Assert.Equal("FULL_STOCK_NIGHTLY_SENT", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "sent"))!.ErrorCode);

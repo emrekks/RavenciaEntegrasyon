@@ -283,8 +283,8 @@ public sealed class PttAvmBarcodeMappingPostgreSqlTests(PostgreSqlTenantIsolatio
         var build = await new PriceInventoryComposer(db).BuildAsync(store.Tenant.Id, store.Connection.Id, new() { Automatic = true, PttAvmPartialAllowed = [] }, CancellationToken.None);
         Assert.True(build.Succeeded, build.Error?.Message);
         Assert.Equal(new HashSet<Guid> { store.Black.Id, store.Indigo.Id }, build.Value!.Lines.Select(line => line.VariantId).ToHashSet());
-        async Task<IReadOnlyCollection<Guid>> HeldAtNightAsync() => ReconcilePriceGuard.OfPlan(
-            await FullStockReconcileRuns.PlanAsync(db, store.Tenant.Id, store.Connection, CancellationToken.None), PlatformCodes.PttAvm).Held;
+        async Task<IEnumerable<Guid>> HeldAtNightAsync() => ReconcilePriceGuard.OfPlan(
+            await FullStockReconcileRuns.PlanAsync(db, store.Tenant.Id, store.Connection, CancellationToken.None), PlatformCodes.PttAvm).Select(far => far.VariantId);
         Assert.Empty(await HeldAtNightAsync());
 
         foreach (var offer in await db.ChannelOffers.Where(x => x.TenantId == store.Tenant.Id).ToListAsync())

@@ -712,7 +712,7 @@ ama yarım veriyle başlamaz; Fiyat ve Stok Gönderimleri satırları o ana kada
   saatiyle 01:10 Trendyol, 01:25 Hepsiburada, 01:40 N11, 01:55 Pazarama, 02:10 PttAVM, 02:25 Shopify). Zamanlanmış
   çalışma ilk kez gidecek fiyatı da gönderir. **Fiyat koruması** (sahip, 2 Ocak 2027) kaç fiyatın değiştiğine değil her fiyatın farkına bakar: toplu fiyat değişikliğini kontrol
   kendisi gönderir. Panel fiyatı, kontrolün pazaryerinde okuduğu fiyatın (okunmadıysa pazaryerinin son onayladığı fiyatın) yarısından az ya da iki katından çoksa, ya da sıfırsa
-  yalnız o fiyat bekler; stoğu ve öteki fiyatlar gider, zil ürünü iki fiyatıyla yazar (**Fiyat Farkı Çok Büyük, Onayınız Gerekiyor**; aynı fiyatlar için bir kez). Liste fiyatı da onu alan
+  yalnız o fiyat bekler; stoğu ve öteki fiyatlar gider, zil ürünü iki fiyatıyla yazar (**Fiyat Farkı Çok Büyük, Onayınız Gerekiyor**; bekleyen bir fiyat için bir kez, yeni eklenen ayrıca). Liste fiyatı da onu alan
   pazaryerlerinde aynı ölçüye girer; PttAVM'de stok fiyatsız gitmediği için ürünün tamamı bekler. Gönderimden hemen önce yeniden bakılır. Durdur, Devam Et, Çalışmayı Bitir; gönderilemeyen kalırsa
   **Eksik Bitti** ve **Eksikleri Gönder** (`ReconcilePriceGuard.cs` › `HoldPlanAsync`, `HoldAtSendAsync`; `PriceStockService.FullStockReconcile.cs` › `FullStockChainAsync`; saatler `FullStockReconcileContracts.cs` › `DefaultTime`, ölçü `AbsurdPrice`).
 - **Pazaryerinde bulunamayan seçenek** (sahip, 25 Ara 2026): gece turu önce pazaryerinin listesini okuyorsa (**Gölge** ve **Yalnız Farkı
@@ -776,7 +776,7 @@ ama yarım veriyle başlamaz; Fiyat ve Stok Gönderimleri satırları o ana kada
   Panelde gönderimi, onayı ya da reddi süren bağlı ilan görülmezse saatlik tur onu yine İlanı Yok sayar (gece turu saymaz). Bu ayrımdan önceki turlarda İlanı Yok "—" görünür, Okunamadı ikisinin toplamıdır (`HourlyNotListed.cs` › `UnlinkedAsync`;
   `HourlyReconcilePolicy.cs` › `Decide`). Okuma bir öncekinden belirgin biçimde az ilan görürse ya da **stok** farkı sayısı sınırı
   aşarsa (varsayılan: en çok 100 teklif ya da %2, en az 10) hiçbir şey gönderilmez; fiyat farkı sayıya girmez, her biri fiyat korumasından geçer. Değişikliği hâlâ kuyrukta
-  bekleyen fiyat farkı ikinci kez gönderilmez ve uyarı açmaz (`ReconcilePriceGuard.cs` › `QueuedPrices`); art arda üç başarısız tur "art arda başarısız"
+  bekleyen fiyat farkı ikinci kez gönderilmez ve uyarı açmaz; yanında stok farkı varsa stok beklemeden gider, satırı aynı fiyatı taşır (`ReconcilePriceGuard.cs` › `QueuedPrices`); art arda üç başarısız tur "art arda başarısız"
   sorun kaydı açar. **Fark Sınırında Duran Kontrol** (Sorunlar, bağlantı başına tek kayıt; yalnız **Yalnız Farkı Gönder** turunda): fark sınırını
   aşan tur gönderimsiz biter ve ilk duruşta zil ile telefon bir kez haber verir. Kayıt kaç teklifte stok farkı bulunduğunu, tavanı ve yolu yazar: fark
   gerçekse **Şimdi Çalıştır** ile **Yalnız Farkı Gönder** başlatılır (elle başlatılan çalışmada fark sınırı yoktur; fiyat koruması

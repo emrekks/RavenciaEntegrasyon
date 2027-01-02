@@ -928,9 +928,9 @@ public sealed partial class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIs
     public async Task ScheduledRun_WithPricesFarOff_SendsTheStock_HoldsThem_AndAsksTheOwner()
     {
         var seed = await SeedAsync();
+        await ConfirmPricesAsync(seed, seed.Run.Connection.Id, new() { ["A-S"] = 200m, ["A-M"] = 200m, ["B-S"] = 200m });
         await using (var db = fixture.CreateContext())
         {
-            await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastSentSalePrice, 200m));
             db.FullStockReconcileSchedules.Add(new FullStockReconcileSchedule { Id = Guid.CreateVersion7(), TenantId = seed.Run.Tenant.Id, ConnectionId = seed.Run.Connection.Id, Frequency = FullStockReconcilePolicy.Daily, Hour = 11, DayOfWeek = 1, UpdatedAt = Start });
             await db.SaveChangesAsync();
         }

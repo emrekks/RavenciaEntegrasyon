@@ -151,9 +151,6 @@ public static class FullStockReconcilePolicy
     // The jobs of a run: its batches (PRICE_INVENTORY_SYNC) and the rounds it schedules itself (STOCK_RECONCILIATION).
     public const string DedupPrefix = "full-stock-reconcile:";
     public static string BatchDedupKey(Guid runId, int cursor) => $"{DedupPrefix}{runId:N}:batch:{cursor}";
-    // The run a batch's job belongs to (null: no batch of a run).
-    public static Guid? RunOfBatch(string dedupKey) =>
-        dedupKey.StartsWith(DedupPrefix, StringComparison.Ordinal) && dedupKey.Length >= DedupPrefix.Length + 32 && Guid.TryParseExact(dedupKey.AsSpan(DedupPrefix.Length, 32), "N", out var id) ? id : null;
     // A batch's send record is its job's own (FS-2, scan of 2 Dec 2026): a batch built again from the same cursor after a
     // rewind must not find the record an earlier, dead batch left open and pass for one already sent.
     public static string BatchEffectKey(Guid runId, int cursor, Guid jobId) => $"{BatchDedupKey(runId, cursor)}:job:{jobId:N}";
@@ -294,7 +291,7 @@ public static class FullStockReconcilePolicy
             + $"{(item.List ? "liste fiyatı " : "")}pazaryerinde {(item.Before is { } before ? $"{TurkishNumber.Amount(before)} TL" : "yok")}, panelde {TurkishNumber.Amount(item.Price)} TL").ToList();
         if (count > items.Count) lines.Add($"ve {Tr(count - items.Count)} seçenek daha");
         return $"{store} mağazasında {Tr(count)} seçeneğin panel fiyatı pazaryerindekinin yarısından az ya da iki katından çok. "
-            + (ptt ? "Bu ürünler gönderilmedi, ötekiler gitti. " : "Bu fiyatlar gönderilmedi; stoklar ve öteki fiyatlar gitti. ")
+            + (ptt ? "Bu ürünler gönderilmiyor, ötekiler gidiyor. " : "Bu fiyatlar gönderilmiyor; stoklar ve öteki fiyatlar gidiyor. ")
             + string.Join("; ", lines) + ". Fiyat yanlışsa panelde düzeltin; doğruysa ürünü Platformlarda Güncelle ile gönderin.";
     }
     public static bool PriceGuardTrips(int changes, double largestShare, int limit, double maxShare) => changes > limit || largestShare > maxShare;

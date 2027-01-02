@@ -171,7 +171,7 @@ internal sealed partial class PriceStockService
         // round that is far off the marketplace's is held (PTT AVM: its product stays out).
         if (payload.GuardPrices && resend is not null && current.Succeeded && current.Value!.Lines.Count > 0)
         {
-            var bad = await ReconcilePriceGuard.HoldAtSendAsync(db, connection, FullStockReconcilePolicy.RunOfBatch(job.JobDedupKey), current.Value.Lines, payload.PriceHeldVariantIds ?? [], timeProvider.GetUtcNow(), cancellationToken);
+            var bad = await ReconcilePriceGuard.HoldAtSendAsync(db, connection, FullStockReconcilePolicy.RunOfBatchKey(job.JobDedupKey), current.Value.Lines, payload.PriceHeldVariantIds ?? [], timeProvider.GetUtcNow(), cancellationToken, job.Id);
             if (bad.Count > 0)
             {
                 IReadOnlyCollection<Guid> guardHeld = bad;

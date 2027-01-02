@@ -62,7 +62,7 @@ internal static class StockProjectionOutbox
         var targets = changed
             .Where(offer => open.Contains(offer.ConnectionId))
             .Select(offer => new StockProjectionTarget(offer.ConnectionId, offer.VariantId,
-                offer.PriceChanged ? $"price:{offer.OfferId:N}:p{offer.PriceVersion}" : $"offer:{offer.OfferId:N}:v{offer.Version}",
+                offer.PriceChanged ? $"{PriceEvent}{offer.OfferId:N}:p{offer.PriceVersion}" : $"offer:{offer.OfferId:N}:v{offer.Version}",
                 StockProjectionOutboxPolicy.PriceChangeDedupKey(offer.ConnectionId, offer.VariantId, offer.PriceVersion, offer.Version)))
             .ToList();
         await AddDispatchesAsync(db, tenantId, targets, now, cancellationToken);
@@ -103,6 +103,9 @@ internal static class StockProjectionOutbox
 
     // The correlation id of a variant's dispatch, which the send it makes carries on.
     internal const string CorrelationPrefix = "stock:";
+    // The source event of a price edit, and how it reads in a dispatch's payload.
+    internal const string PriceEvent = "price:";
+    internal const string PriceEventMark = "\"" + PriceEvent;
     internal static string CorrelationId(Guid variantId) => $"{CorrelationPrefix}{variantId:N}";
 
     private static async Task AddDispatchesAsync(AppDbContext db, Guid tenantId, IReadOnlyList<StockProjectionTarget> targets, DateTimeOffset now, CancellationToken cancellationToken)

@@ -7,19 +7,19 @@
 ~        "no-transaction: Modified IntegrationJob x1",
 +        "no-transaction: Added ExternalEffectRecord x1, Modified IntegrationJob x1",
 =3  Runs[1. batch-0].ClockReads
-~      "ClockReads": 7
+~      "ClockReads": 8
 =2  Runs[2. batch-1].Step
 ~      "Step": "2. batch-1",
 =22  Runs[3. batch-2].Step
 ~      "Step": "3. batch-2",
 =64  Tables[ChannelOffer].Rows[1].LastSentSalePrice
-~          "LastSentSalePrice": 60.0000,
+~          "LastSentSalePrice": 30.0000,
 =59  Tables[ExternalEffectRecord].Rows[0].CompletedAt
-~          "CompletedAt": "T+00:00:05",
+~          "CompletedAt": "T+00:00:06",
 =1  Tables[ExternalEffectRecord].Rows[0].CreatedAt
-~          "CreatedAt": "T+00:00:03",
+~          "CreatedAt": "T+00:00:04",
 =6  Tables[ExternalEffectRecord].Rows[0].SentAt
-~          "SentAt": "T+00:00:05",
+~          "SentAt": "T+00:00:06",
 =35  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadHash
 ~            "PayloadHash": "067804CC34438A94ED485BEB230332A3079761FE32DD93178B4DC02A7974E161",
 =10  Tables[IntegrationJob].Rows[0].PayloadJson.PayloadJson.items[1].quantity
@@ -46,33 +46,68 @@
 +            "GuardHeldVariantIds": [
 +              "variant-PS-2"
 +            ]
-=140  Tables[PriceStockSendLog].Rows[0].CompletedAt
-~          "CompletedAt": "T+00:01:15",
+=107  Tables[PanelNotification].Table
++      "Table": "PanelNotification",
++      "Rows": [
++        {
++          "ActionLabel": "Bağlantıya Git",
++          "Category": "JOB",
++          "ClientKey": "job-alert:fullstock:connection:price-guard:<held-set>",
++          "Count": 1,
++          "CreatedAt": "T+00:00:03",
++          "DismissedAt": null,
++          "Href": "/integrations?baglanti=connection&sekme=akis&ac=tam-uzlastirma",
++          "Id": "id2",
++          "Message": "TRENDYOL mağazasında 1 seçeneğin panel fiyatı pazaryerindekinin yarısından az ya da iki katından çok. Bu fiyatlar gönderilmiyor; stoklar ve öteki fiyatlar gidiyor. Fiyat stok ürünü (PS-2): pazaryerinde 30,00 TL, panelde 120,00 TL. Fiyat yanlışsa panelde düzeltin; doğruysa ürünü Platformlarda Güncelle ile gönderin.",
++          "Payload": "{\"id\":\"job-alert:fullstock:connection:price-guard:<held-set>\",\"message\":\"TRENDYOL ma\\u011Fazas\\u0131nda 1 se\\u00E7ene\\u011Fin panel fiyat\\u0131 pazaryerindekinin yar\\u0131s\\u0131ndan az ya da iki kat\\u0131ndan \\u00E7ok. Bu fiyatlar g\\u00F6nderilmiyor; stoklar ve \\u00F6teki fiyatlar gidiyor. Fiyat stok \\u00FCr\\u00FCn\\u00FC (PS-2): pazaryerinde 30,00 TL, panelde 120,00 TL. Fiyat yanl\\u0131\\u015Fsa panelde d\\u00FCzeltin; do\\u011Fruysa \\u00FCr\\u00FCn\\u00FC Platformlarda G\\u00FCncelle ile g\\u00F6nderin.\",\"kind\":\"warning\",\"createdAt\":\"2030-01-01T09:00:03+00:00\",\"read\":false,\"title\":\"Fiyat Fark\\u0131 \\u00C7ok B\\u00FCy\\u00FCk, Onay\\u0131n\\u0131z Gerekiyor\",\"operation\":\"Stok ve Fiyat Kontrol\\u00FC\",\"href\":\"/integrations?baglanti=connection\\u0026sekme=akis\\u0026ac=tam-uzlastirma\",\"actionLabel\":\"Ba\\u011Flant\\u0131ya Git\",\"platformCode\":\"TRENDYOL\",\"connectionId\":\"connection\",\"storeName\":\"TRENDYOL\",\"groupKey\":\"job-alert:fullstock:connection:price-guard:<held-set>\",\"recorded\":true,\"source\":\"Otomatik\"}",
++          "PlatformCode": "TRENDYOL",
++          "ReadAt": null,
++          "Severity": "WARNING",
++          "StoreName": "TRENDYOL",
++          "TenantId": "tenant",
++          "Title": "Fiyat Farkı Çok Büyük, Onayınız Gerekiyor",
++          "UpdatedAt": "T+00:00:03",
++          "UserId": null
++        }
++      ]
++    },
++    {
+=33  Tables[PriceStockSendLog].Rows[0].CompletedAt
+~          "CompletedAt": "T+00:01:16",
 =1  Tables[PriceStockSendLog].Rows[0].CreatedAt
-~          "CreatedAt": "T+00:00:06",
-=11  Tables[PriceStockSendLog].Rows[0].PreviousListPrice
+~          "CreatedAt": "T+00:00:07",
+=4  Tables[PriceStockSendLog].Rows[0].Id
+~          "Id": "id3",
+=6  Tables[PriceStockSendLog].Rows[0].PreviousListPrice
 ~          "PreviousListPrice": null,
 ~          "PreviousQuantity": null,
 ~          "PreviousSalePrice": null,
 =3  Tables[PriceStockSendLog].Rows[0].Trigger
 ~          "Trigger": "FULL_RECONCILE",
 =4  Tables[PriceStockSendLog].Rows[1].CompletedAt
-~          "CompletedAt": "T+00:01:15",
+~          "CompletedAt": "T+00:01:16",
 =1  Tables[PriceStockSendLog].Rows[1].CreatedAt
-~          "CreatedAt": "T+00:00:06",
-=6  Tables[PriceStockSendLog].Rows[1].NewListPrice
+~          "CreatedAt": "T+00:00:07",
+=4  Tables[PriceStockSendLog].Rows[1].Id
+~          "Id": "id4",
+=1  Tables[PriceStockSendLog].Rows[1].NewListPrice
 ~          "NewListPrice": null,
 ~          "NewQuantity": 5.0000,
 ~          "NewSalePrice": null,
 =2  Tables[PriceStockSendLog].Rows[1].PreviousListPrice
 ~          "PreviousListPrice": 150.0000,
 =1  Tables[PriceStockSendLog].Rows[1].PreviousSalePrice
-~          "PreviousSalePrice": 60.0000,
+~          "PreviousSalePrice": 30.0000,
 =3  Tables[PriceStockSendLog].Rows[1].Trigger
 ~          "Trigger": "FULL_RECONCILE",
-=119  Tables[SyncCursor].Rows[0].LastAttemptAt
-~          "LastAttemptAt": "T+00:01:12",
+=17  Tables[Product].Rows[0].FamilyId
+~          "FamilyId": "id5",
+=27  Tables[ProductModel].Rows[0].Id
+~          "Id": "id5",
+=72  Tables[SyncCursor].Rows[0].Id
+~          "Id": "id6",
+~          "LastAttemptAt": "T+00:01:13",
 =13  Tables[SyncCursor].Rows[0].LastSliceAt
-~          "LastSliceAt": "T+00:00:41",
-~          "LastSuccessAt": "T+00:01:17",
+~          "LastSliceAt": "T+00:00:42",
+~          "LastSuccessAt": "T+00:01:18",
 =19

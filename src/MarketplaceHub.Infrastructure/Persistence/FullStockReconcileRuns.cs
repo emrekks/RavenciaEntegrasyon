@@ -165,7 +165,19 @@ internal static class FullStockReconcileRuns
                             join variant in db.ProductVariants.AsNoTracking() on new { offer.TenantId, offer.VariantId } equals new { variant.TenantId, VariantId = variant.Id }
                             join product in db.Products.AsNoTracking() on new { variant.TenantId, variant.ProductId } equals new { product.TenantId, ProductId = product.Id }
                             where offer.TenantId == tenantId && offer.ConnectionId == connection.Id && offer.Status == "ACTIVE"
-                            select new { offer.VariantId, variant.Sku, variant.ModelCode, Draft = product.Status == ProductStatus.Draft, offer.SafetyStock, offer.LastSentQuantity, offer.LastSentAt, offer.LastSentSalePrice, offer.LastSentListPrice, offer.LastSentCode })
+                            select new
+                            {
+                                offer.VariantId,
+                                variant.Sku,
+                                variant.ModelCode,
+                                Draft = product.Status == ProductStatus.Draft,
+                                offer.SafetyStock,
+                                offer.LastSentQuantity,
+                                offer.LastSentAt,
+                                offer.LastSentSalePrice,
+                                offer.LastSentListPrice,
+                                offer.LastSentCode
+                            })
             .ToListAsync(cancellationToken);
         var byVariant = offers.GroupBy(x => x.VariantId).ToDictionary(group => group.Key, group => group.First());
         var onlySet = only?.ToHashSet();

@@ -367,7 +367,7 @@ public sealed partial class PriceInventorySyncCharacterizationPostgreSqlTests(Po
     // A scheduled batch checks its prices again when it is sent: a known price changed beyond the bound is held (and the job's payload saved) before the request goes, the first-ever price beside it goes.
     private async Task<World> ResendGuard(string scenario)
     {
-        var w = await World.CreateAsync(fixture, scenario, "TRENDYOL", [V1(), Confirmed(V2()) with { SentSale = 60m }], Stock, Price);
+        var w = await World.CreateAsync(fixture, scenario, "TRENDYOL", [V1(), Confirmed(V2()) with { SentSale = 30m }], Stock, Price);
         var variants = w.Variants.ToArray();
         var job = await w.QueueAsync(new() { Automatic = true, ResendVariantIds = variants, ResendPrice = true }, trigger: PriceStockSendTriggers.FullReconcile, edit: payload => payload with { GuardPrices = true });
         await w.ChainAsync("batch", job, Script(poll: n => n == 1 ? InProgress() : Completed(Ok("869200000001"), Ok("869200000002"))));
