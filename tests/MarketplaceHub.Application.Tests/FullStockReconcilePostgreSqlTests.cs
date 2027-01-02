@@ -1182,7 +1182,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIs
         Assert.All(lines.Values, line => Assert.False(line.QuantityOmitted));
     }
 
-    // The guard's notice rings once for an unchanged held set, not every night; a changed set rings again.
+    // The guard's notice rings once for an unchanged held set, not every night; a price that joins it rings again.
     [PostgreSqlFact]
     public async Task GuardNotice_RingsOncePerUnchangedHeldSet()
     {
@@ -1216,10 +1216,10 @@ public sealed partial class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIs
         await OfferStatusAsync("B-S", "ACTIVE");
         await NightAsync(2);
         Assert.Equal(2, await NoticesAsync());
-        // One leaves it: a changed set too.
+        // One leaves it: what is left was told already.
         await OfferStatusAsync("A-S", "PASSIVE");
         await NightAsync(3);
-        Assert.Equal(3, await NoticesAsync());
+        Assert.Equal(2, await NoticesAsync());
     }
 
     // No surprise first run: a default given within the slot's grace (writes switched on at 02:30 for the 01:55 slot) does
