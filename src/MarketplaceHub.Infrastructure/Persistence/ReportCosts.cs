@@ -105,15 +105,31 @@ internal static class ReportCosts
     internal const decimal StoppageRate = 0.01m;
     internal const string Azerbaijan = "AZ";
 
-    // A Trendyol order's estimated platform service fee, the part of it that carries VAT, and the base of its withholding
-    // tax (its kept sale without VAT; none on the Azerbaijan storefront).
+    // A Trendyol order's estimated platform service fee, the part of it that carries VAT, and the base of its withholding tax: its kept
+    // sale without VAT, a cross-border one's whole kept sale (it carries no VAT to take out; live, to the kuruş on seven payouts that held
+    // both), none on the Azerbaijan storefront. The payout's estimate takes the same bases (PayoutBuilder.Estimate).
     // own: what the shop typed for the store, whose service fee then takes the place of the panel's.
     internal static decimal TrendyolServiceFee(ReportBuilder.OrderFact order, OwnStoreCosts own) =>
         TrendyolPlatformFee.PerOrder(order.PackageFees, order.Country == Azerbaijan, own.ServiceFee)
         + (ReportBuckets.Abroad(order.Country) ? order.Kept * InternationalServiceFeeRate : 0m);
     internal static decimal TrendyolVatFee(ReportBuilder.OrderFact order, OwnStoreCosts own) =>
         order.Country == Azerbaijan ? 0m : TrendyolPlatformFee.PerOrder(order.PackageFees, typed: own.ServiceFee);
-    internal static decimal TrendyolStoppageBase(ReportBuilder.OrderFact order) => order.Country == Azerbaijan ? 0m : order.Lines.Sum(VatFree);
+    internal static decimal TrendyolStoppageBase(ReportBuilder.OrderFact order) => order.Country == Azerbaijan ? 0m
+        : ReportBuckets.Abroad(order.Country) ? order.Lines.Sum(line => line.KeptAmount) : order.Lines.Sum(VatFree);
+
+    // Whether Trendyol will bill the order's way back: something came back, the shop pays for returns, it did not go abroad (Trendyol bills
+    // no parcel for a cross-border return, but its "Yurtdışı Operasyon Iade Bedeli", counted by its date) and it reached the customer.
+    internal static bool OwesReturnCargo(ReportBuilder.OrderFact order, OwnStoreCosts own) => order.Back > 0 && own.PaysReturn && !ReportBuckets.Abroad(order.Country)
+        && !NeverDelivered(order.Order.DerivedStatus, order.Lines.Where(line => line.Active > 0).Select(line => line.Row.RawStatus));
+
+    // A parcel the carrier could not deliver and brought back (the order is RETURNED, every line UnDeliveredAndReturned): Trendyol bills its
+    // way out alone. Live, Aug-Dec 2026: none of the 10 whose shipment is billed has a return cargo line, 49 to 117 days on, and all 397
+    // delivered and returned orders have one within 36 days. A return cargo line that does come is counted like any other.
+    internal static bool NeverDelivered(string? derivedStatus, IEnumerable<string?> keptLineStatuses)
+    {
+        var statuses = derivedStatus == "RETURNED" ? keptLineStatuses.ToList() : [];
+        return statuses.Count > 0 && statuses.All(status => status?.Trim().ToUpperInvariant() == OrderQueryService.UndeliveredAndReturnedRawStatus);
+    }
 
     // A service fee record that carries Turkish VAT: not the international fee, not one of Trendyol's Azerbaijan company.
     internal static bool CarriesVat(ReportFinanceRow row) =>
@@ -313,12 +329,11 @@ internal static class ReportCosts
             // The period's Trendyol cargo not billed yet, at the store's amount (OwnStoreCosts.TrendyolCargo: typed, else its cargo
             // tariff, else a never billed store's starting amount), each way as the order profit costs it (ReportOrderProfit): the
             // shipment of an order without a shipping cargo line, and the return of an order that went back without a return cargo
-            // line, unless the shop said it does not pay for returns or the order went abroad (Trendyol bills no parcel for a cross-border return,
-            // but its "Yurtdışı Operasyon Iade Bedeli", counted by its date above). A store without any of them (no cargo billed in the 60 days
+            // line, where Trendyol bills one (OwesReturnCargo). A store without any of them (no cargo billed in the 60 days
             // before the period's end) leaves its orders' cargo unknown: they are counted (UnestimatedOrders) and the estimate is
             // short of them, never costed at 0 as if complete.
             var unbilledShipments = financeOrders.Where(order => !billed.Contains(order.Order.Id)).ToList();
-            var unbilledReturns = financeOrders.Where(order => order.Back > 0 && !ReportBuckets.Abroad(order.Country) && !returnBilled.Contains(order.Order.Id) && input.Own(order.Order.ConnectionId).PaysReturn).ToList();
+            var unbilledReturns = financeOrders.Where(order => !returnBilled.Contains(order.Order.Id) && OwesReturnCargo(order, input.Own(order.Order.ConnectionId))).ToList();
             var estimatedCargo = new Dictionary<Guid, decimal>();
             // Every estimate is rounded to kuruş per order before it is summed, as the order profit shows it: the two pages agree.
             foreach (var storeId in unbilledShipments.Concat(unbilledReturns).Select(order => order.Order.ConnectionId).Distinct())
@@ -342,8 +357,7 @@ internal static class ReportCosts
             var desiSources = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (var order in platformOrders)
             {
-                var keptVatFree = ReportBuckets.Abroad(order.Country) ? 0m : order.Lines.Sum(VatFree);
-                var costed = ReportPlatformOrderCost.Of(input, order, carriers, keptVatFree);
+                var costed = ReportPlatformOrderCost.Of(input, order, carriers);
                 var (cost, chargedReal) = (costed.Cost, costed.Real);
                 // An own store that entered no costs is not costed at 0: its orders are counted and the totals are short of them.
                 if (costed.StoreCostsMissing)
@@ -537,7 +551,7 @@ internal static class ReportCosts
     private static string? UnstatedDesiNote(ReportInput input, IReadOnlyList<ReportBuilder.OrderFact> orders)
     {
         var carriers = Carriers(input);
-        var platforms = orders.Where(order => Costed(order) && ReportPlatformOrderCost.Of(input, order, carriers, 0m).UnstatedDesi).Select(order => order.PlatformCode).ToList();
+        var platforms = orders.Where(order => Costed(order) && ReportPlatformOrderCost.Of(input, order, carriers).UnstatedDesi).Select(order => order.PlatformCode).ToList();
         return platforms.Count > 0
             ? $"Eksik: kargo fiyatı. {platforms.Count.ToString("N0", CultureInfo.GetCultureInfo("tr-TR"))} {string.Join(", ", platforms.Distinct().Select(code => PlatformProfile.TryOf(code)?.DisplayName ?? code))} siparişinin desisi için tarifede kesin fiyat yok; kargosu tarifedeki en yakın fiyattan varsayıldı, gerçek tutar daha yüksek olabilir."
             : null;
@@ -555,7 +569,7 @@ internal static class ReportCosts
     private static string? UnknownCarrierNote(ReportInput input, IReadOnlyList<ReportBuilder.OrderFact> orders)
     {
         var carriers = Carriers(input);
-        var unknown = orders.Count(order => Costed(order) && ReportPlatformOrderCost.Of(input, order, carriers, 0m).UnknownCarrier);
+        var unknown = orders.Count(order => Costed(order) && ReportPlatformOrderCost.Of(input, order, carriers).UnknownCarrier);
         return unknown > 0
             ? $"Eksik: kargo firması. {unknown.ToString("N0", CultureInfo.GetCultureInfo("tr-TR"))} Hepsiburada siparişinin kargo firması bilinmiyor; kargosu hepsiJET desi tablosundan (barem uygulanmadan) varsayıldı, gerçek tutar farklı olabilir."
             : null;
@@ -629,7 +643,7 @@ internal static class ReportCosts
     // What the other platforms' cargo and fees rest on.
     private static string? PlatformNote(ReportCostsView costs, ReportInput input, CultureInfo tr) =>
         costs.Cargo is { PlatformOrders: > 0 } cargo && cargo.PlatformOrders - cargo.StoreCostsMissingOrders is > 0 and var costed
-            ? $"Hepsiburada, N11, Pazarama, PttAVM ve Shopify'ın {costed.ToString("N0", tr)} siparişinden {cargo.PlatformBilledOrders.ToString("N0", tr)} tanesinin kargosu pazaryerinin finans kaydından alındı ({cargo.PlatformReal.ToString("N2", tr)} ₺), kalanınki ({cargo.PlatformEstimated.ToString("N2", tr)} ₺) 2026 tarifelerinden tahmin edildi; hizmet bedeli ve stopaj da kaydı varsa kayıttan, yoksa tarifeden. Tarifede kargo, paketin kargo firması ve ürünlerin desisiyle (desi girilmemiş ürün 1 desi sayılır, barem sınırları uygulanır); tamamen iade edilen siparişte dönüş kargosu da satıcıya yazılır.{StoreCostsNote(input, tr)}{OwnStoreCostTexts.Platforms(input)}"
+            ? $"Hepsiburada, N11, Pazarama, PttAVM ve Shopify'ın {costed.ToString("N0", tr)} siparişinden {cargo.PlatformBilledOrders.ToString("N0", tr)} tanesinin kargosu pazaryerinin finans kaydından alındı ({cargo.PlatformReal.ToString("N2", tr)} ₺), kalanınki ({cargo.PlatformEstimated.ToString("N2", tr)} ₺) 2026 tarifelerinden tahmin edildi; hizmet bedeli ve stopaj da kaydı varsa kayıttan, yoksa tarifeden (Hepsiburada hizmet bedeli, mağazanın yeterli yeni kaydı varsa onların ortalama oranından). Tarifede kargo, paketin kargo firması ve ürünlerin desisiyle (desi girilmemiş ürün 1 desi sayılır, barem sınırları uygulanır); pazaryeri siparişinin iadesinde (kısmi iadede de) dönüş kargosu da satıcıya yazılır.{StoreCostsNote(input, tr)}{OwnStoreCostTexts.Platforms(input)}"
             : null;
 
     // What the own stores' orders were costed at: the store's own figures, said when the stores with orders share them.

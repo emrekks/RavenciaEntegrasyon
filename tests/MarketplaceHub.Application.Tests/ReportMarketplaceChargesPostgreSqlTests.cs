@@ -5,7 +5,7 @@ using Xunit;
 namespace MarketplaceHub.Application.Tests;
 
 // GET /reports/sales from the database: a Hepsiburada order's recorded cargo, service fee and withholding tax replace the
-// tariff (L22-1), and a Shopify order goes to the country its address names (L91-1).
+// tariff (L22-1), an order without them takes the share the store's other records show, and a Shopify order goes to the country its address names (L91-1).
 [Collection("postgres-integration")]
 public sealed class ReportMarketplaceChargesPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
@@ -42,7 +42,7 @@ public sealed class ReportMarketplaceChargesPostgreSqlTests(PostgreSqlTenantIsol
         var billed = Sale(hepsiburada, "{}");
         var waiting = Sale(hepsiburada, "{}");
         var abroad = Sale(shopify, """{"country":"Germany"}""");
-        MarketplaceFinanceTransaction Record(string type, string category, decimal debt) => new()
+        MarketplaceFinanceTransaction Record(string type, string category, decimal debt, decimal credit = 0m, string? number = null) => new()
         {
             Id = Guid.CreateVersion7(),
             TenantId = tenant.Id,
@@ -54,9 +54,10 @@ public sealed class ReportMarketplaceChargesPostgreSqlTests(PostgreSqlTenantIsol
             TransactionType = type,
             Category = category,
             TransactionDate = at,
-            OrderNumber = billed.OrderNumber,
+            OrderNumber = number ?? billed.OrderNumber,
             Currency = "TRY",
             Debt = debt,
+            Credit = credit,
             RawJson = "{}",
             FirstSeenAt = now,
             UpdatedAt = now
@@ -70,6 +71,13 @@ public sealed class ReportMarketplaceChargesPostgreSqlTests(PostgreSqlTenantIsol
             db.OrderLines.AddRange(Line(billed), Line(waiting), Line(abroad));
             db.MarketplaceFinanceTransactions.AddRange(Record("ShipmentCostSharingExpense", MarketplaceFinanceCategories.Cargo, 91.19m),
                 Record("PaymentServiceCostReflection", MarketplaceFinanceCategories.Other, 7.57m), Record("Stoppage", MarketplaceFinanceCategories.Stoppage, 8m));
+            // Five settled sales: 9 TL of every 1,000 TL paid. A returned one, whose fee was given back, says nothing of it.
+            foreach (var number in Enumerable.Range(1, 6).Select(index => $"S-{index}"))
+            {
+                db.MarketplaceFinanceTransactions.AddRange(Record("Payment", MarketplaceFinanceCategories.Sale, 0m, 1000m, number), Record("PaymentServiceCostReflection", MarketplaceFinanceCategories.Other, 9m, 0m, number));
+                if (number == "S-6")
+                    db.MarketplaceFinanceTransactions.AddRange(Record("Return", MarketplaceFinanceCategories.Return, 1000m, 0m, number), Record("ProcessingFeeExpense", MarketplaceFinanceCategories.ServiceFee, 13.19m, 0m, number));
+            }
             await db.SaveChangesAsync();
         }
 
@@ -83,7 +91,9 @@ public sealed class ReportMarketplaceChargesPostgreSqlTests(PostgreSqlTenantIsol
             // The other Hepsiburada order at the 1 desi price; the Shopify shop entered no costs, so its order's are unknown.
             Assert.Equal((98.39m, 1), (costs.Cargo.PlatformEstimated, costs.Cargo.StoreCostsMissingOrders));
             var fee = costs.Lines.Single(line => line.Category == MarketplaceFinanceCategories.ServiceFee);
-            Assert.Equal((7.57m, 13.19m), (fee.OrderLinked, fee.Estimated));
+            Assert.Equal((7.57m, 7.92m), (fee.OrderLinked, fee.Estimated));
+            // The store's Masraflar page shows the mean of the same records.
+            Assert.Equal(9m, (await new StoreCostFiguresService(db, new ConnectionAuditTrail(db, TimeProvider.System), TimeProvider.System, null).GetAsync(tenant.Id, hepsiburada.Id, CancellationToken.None)).Value!.Panel.ServiceFee);
             // The two Hepsiburada sales carry VAT; the one sent to Germany none.
             Assert.Equal(160m, costs.NetVat!.SalesVat);
         }

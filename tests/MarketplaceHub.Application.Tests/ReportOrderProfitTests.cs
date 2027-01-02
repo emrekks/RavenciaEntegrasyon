@@ -168,9 +168,9 @@ public sealed class ReportOrderProfitTests
         var micro = Assert.Single(ReportOrderProfit.Build(abroad, ReportBuilder.Facts(abroad).Orders));
         Assert.True(micro.MicroExport);
         // 10.99 + VAT and 6 % of the sale (27.96); no sales VAT. Trendyol withholds the e-commerce tax on its European and
-        // Gulf storefronts too (live Avrupa payouts: 0.855-0.886 % of their sales): 1 % of 423.56.
+        // Gulf storefronts too (live Avrupa payouts): 1 % of the whole sale, 465.92.
         Assert.Equal(41.15m, micro.Costs.Single(cost => cost.Key == "serviceFee").Amount);
-        Assert.Equal(4.24m, micro.Costs.Single(cost => cost.Key == "stoppage").Amount);
+        Assert.Equal(4.66m, micro.Costs.Single(cost => cost.Key == "stoppage").Amount);
     }
 
     [Fact]
@@ -202,7 +202,8 @@ public sealed class ReportOrderProfitTests
             var input = Input(store, order, line, 160m, read, storeFront);
             return ReportCosts.Build(input, ReportBuilder.Facts(input).Orders).Lines.SingleOrDefault(cost => cost.Category == MarketplaceFinanceCategories.Stoppage)?.Amount ?? 0m;
         }
-        Assert.Equal((4.24m, 4.24m, 4.24m, 0m), (Stoppage("TR"), Stoppage("BG"), Stoppage("SA"), Stoppage("AZ")));
+        // At home 1 % of 423.56, the sale without its VAT; abroad 1 % of the whole 465.92, as Trendyol's payouts took it.
+        Assert.Equal((4.24m, 4.66m, 4.66m, 0m), (Stoppage("TR"), Stoppage("BG"), Stoppage("SA"), Stoppage("AZ")));
     }
 
     [Fact]

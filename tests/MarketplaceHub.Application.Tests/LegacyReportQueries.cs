@@ -106,6 +106,7 @@ internal static class LegacyReportQueries
                    Barcode = line.Barcode,
                    UnitPrice = line.UnitPrice,
                    PlatformDiscount = line.PlatformDiscount ?? 0m,
+                   RawStatus = line.RawStatus,
                    OrderedQuantity = line.OrderedQuantity,
                    CancelledQuantity = line.CancelledQuantity,
                    ReturnedQuantity = unbookedReturns.Contains(row.Order.Id) ? 0m : line.ReturnedQuantity,

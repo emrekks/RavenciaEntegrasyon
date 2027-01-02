@@ -126,9 +126,10 @@ public sealed class OwnStoreCostsTests
         Assert.Equal(tariff, Cost(Input("N11", new OwnStoreCosts(PaysReturnCargo: true), returned: true), "cargo").Amount);
         Assert.Equal(Cost(Input("N11", null), "cargo").Amount, Cost(Input("N11", new OwnStoreCosts(PaysReturnCargo: false), returned: true), "cargo").Amount);
 
-        // The record of the shipment is the whole of it when no way back is owed; else it waits for the return's.
+        // The record of the shipment is the whole of it when no way back is owed; else it stands and the return's parcel is estimated beside it.
         var shipment = new ReportOrderCharges(98.40m, null, null);
-        Assert.Equal((tariff, true), (Cost(Input("N11", null, returned: true, charges: shipment), "cargo").Amount, Cost(Input("N11", null, returned: true, charges: shipment), "cargo").Estimated));
+        var half = Cost(Input("N11", null, returned: true, charges: shipment), "cargo");
+        Assert.Equal((98.40m + Cost(Input("N11", null), "cargo").Amount, true), (half.Amount, half.Estimated));
         var free = Cost(Input("N11", new OwnStoreCosts(PaysReturnCargo: false), returned: true, charges: shipment), "cargo");
         Assert.Equal((98.40m, false), (free.Amount, free.Estimated));
     }
@@ -292,10 +293,10 @@ public sealed class OwnStoreCostsTests
         var input = Input(platform, Typed) with { Desi = new ReportDesiInput(ReportDesiInput.None.Learned, new Dictionary<Guid, decimal> { [Order] = desi }) };
         var facts = ReportBuilder.Facts(input).Orders;
         var carriers = new Dictionary<Guid, string?> { [Order] = unknownCarrier ? null : "Aras Kargo" };
-        var costed = ReportPlatformOrderCost.Of(input, facts[0], carriers, 0m);
+        var costed = ReportPlatformOrderCost.Of(input, facts[0], carriers);
         Assert.Equal((80m, true, false, false), (costed.Cost.Cargo, costed.TypedCargo, costed.UnknownCarrier, costed.UnstatedDesi));
         Assert.Null(ReportCosts.Build(input, facts).Cargo!.DesiSources);
-        var tariff = ReportPlatformOrderCost.Of(input with { OwnCosts = null }, facts[0], carriers, 0m);
+        var tariff = ReportPlatformOrderCost.Of(input with { OwnCosts = null }, facts[0], carriers);
         Assert.Equal((false, unknownCarrier, unstatedDesi), (tariff.TypedCargo, tariff.UnknownCarrier, tariff.UnstatedDesi));
     }
 

@@ -214,9 +214,10 @@ public sealed class ReportMarketplaceChargesTests
         Assert.Equal(unknown, notes.Any(note => note.StartsWith("1 siparişin ülkesi okunamadı", StringComparison.Ordinal)));
     }
 
-    // One of two units came back and only the way out is billed: the cargo and what was not given back stay estimates.
+    // One of two units came back and only the way out is billed: what was billed stands, the parcel back is estimated on top, and what was
+    // not given back stays an estimate.
     [Fact]
-    public void A_partial_return_without_its_own_records_keeps_the_estimate()
+    public void A_partial_return_without_its_own_records_estimates_the_way_back()
     {
         var charges = new ReportOrderCharges(98.40m, 6.87m, 14.52m);
         foreach (var (charged, real) in new[] { (charges, false), (charges with { ReturnCargo = true, ReturnFee = true, ReturnTax = true }, true) })
@@ -225,10 +226,62 @@ public sealed class ReportMarketplaceChargesTests
             var orders = ReportBuilder.Facts(input).Orders;
             Assert.True(orders[0].Back > 0m && orders[0].Kept > 0m);
             var cargo = ReportCosts.Build(input, orders).Cargo!;
-            Assert.Equal(real ? (98.40m, 1, 0m) : (0m, 0, 98.39m), (cargo.PlatformReal, cargo.PlatformBilledOrders, cargo.PlatformEstimated));
+            Assert.Equal(real ? (98.40m, 1, 0m) : (0m, 0, 98.40m + 98.39m), (cargo.PlatformReal, cargo.PlatformBilledOrders, cargo.PlatformEstimated));
             foreach (var cost in Assert.Single(ReportOrderProfit.Build(input, orders)).Costs.Where(cost => cost.Key is "cargo" or "serviceFee" or "stoppage"))
                 Assert.Equal(!real, cost.Estimated);
         }
+    }
+
+    // Nothing billed yet: a part sent back is a second parcel on every marketplace; not where the shop does not pay for it, nor in the own shop.
+    [Theory]
+    [InlineData("HEPSIBURADA", "hepsiJET")]
+    [InlineData("N11", "Aras Kargo")]
+    [InlineData("PAZARAMA", "Aras Kargo")]
+    [InlineData("PTTAVM", null)]
+    public void A_partial_return_costs_two_parcels_while_none_is_billed(string platform, string? carrier)
+    {
+        decimal? Cargo(decimal returned, bool pays = true)
+        {
+            var input = Input(platform, carrier, null, 880m, units: 2m, returned: returned) with { OwnCosts = new Dictionary<Guid, OwnStoreCosts> { [Store] = new(PaysReturnCargo: pays) } };
+            return ReportCosts.Build(input, ReportBuilder.Facts(input).Orders).Cargo!.PlatformEstimated;
+        }
+        var oneWay = Cargo(0m);
+        Assert.InRange(Cargo(1m)!.Value - 2m * oneWay!.Value, -0.01m, 0.01m);
+        Assert.Equal((Cargo(2m), oneWay), (Cargo(1m), Cargo(1m, pays: false)));
+    }
+
+    // Live: list 1,040 TL, 157.50 of it Hepsiburada's own discount. Hepsiburada takes its service fee as a share of the 882.50 the customer paid,
+    // and the withholding tax as 1 % of it without VAT. Without enough records of the store the fee stays the tariff's; a typed one wins.
+    [Fact]
+    public void Hepsiburadas_fee_and_tax_go_by_what_the_customer_paid()
+    {
+        var plain = Input("HEPSIBURADA", "hepsiJET", null, 882.50m, 157.50m);
+        (decimal? Fee, decimal? Tax, string? Source) Of(ReportInput input)
+        {
+            var orders = ReportBuilder.Facts(input).Orders;
+            var view = Assert.Single(ReportOrderProfit.Build(input, orders)).Costs.ToDictionary(cost => cost.Key);
+            var lines = ReportCosts.Build(input, orders).Lines.ToDictionary(line => line.Category, line => line.Amount);
+            Assert.Equal((view["serviceFee"].Amount, view["stoppage"].Amount), (lines.GetValueOrDefault(MarketplaceFinanceCategories.ServiceFee), lines.GetValueOrDefault(MarketplaceFinanceCategories.Stoppage)));
+            return (view["serviceFee"].Amount, view["stoppage"].Amount, view["serviceFee"].Source);
+        }
+        Assert.Equal((13.19m, 8.02m, "Platformun 2026 tarifesinden"), Of(plain));
+        var learned = plain with { LearnedFees = new Dictionary<Guid, ReportLearnedFee> { [Store] = new(0.0087m, 7m) } };
+        Assert.Equal((7.68m, 8.02m, "Mağazanın son 60 gündeki Hepsiburada kayıtlarının ortalama oranından"), Of(learned));
+        Assert.Equal(5m, Of(learned with { OwnCosts = new Dictionary<Guid, OwnStoreCosts> { [Store] = new(ServiceFee: 5m) } }).Fee);
+        // Half of it sent back: the fee and the tax of the half still sold.
+        var half = Input("HEPSIBURADA", "hepsiJET", null, 882.50m, 157.50m, units: 2m, returned: 1m) with { LearnedFees = learned.LearnedFees };
+        Assert.Equal((3.84m, 4.01m), (Of(half).Fee, Of(half).Tax));
+    }
+
+    [Fact]
+    public void A_stores_fee_is_learned_from_enough_settled_orders_without_a_return()
+    {
+        ReportLearnedFees.OrderFees Order(decimal paid, decimal fees, bool returned = false) => new(Store, paid, fees, returned);
+        List<ReportLearnedFees.OrderFees> orders = [Order(1000m, 8.7m), Order(1000m, 8.7m), Order(500m, 4.35m), Order(500m, 4.35m + 13.19m), Order(1000m, 13.19m, returned: true), Order(0m, 8m)];
+        Assert.Empty(ReportLearnedFees.Learn(orders));
+        orders.Add(Order(1000m, 8.7m));
+        var fee = ReportLearnedFees.Learn(orders)[Store];
+        Assert.Equal((47.99m / 4000m, 47.99m / 5m), (fee.Share, fee.PerOrder));
     }
 
     // Trendyol's statement table reads its own part of a line: another marketplace's order, recorded or estimated, changes

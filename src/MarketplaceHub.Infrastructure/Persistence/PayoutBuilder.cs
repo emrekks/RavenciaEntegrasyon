@@ -691,8 +691,9 @@ internal static class PayoutBuilder
         {
             decimal? tariff = forecast.CargoTariff.TryGetValue(connection, out var known) ? known : null;
             var shipped = sales.Count(row => row.OrderNumber is null || !forecast.ShippingBilled.Contains((connection, row.OrderNumber)));
-            // A shop that said it pays nothing for a return's way back is charged none.
-            var returned = !own.PaysReturn ? 0 : returns.Count(row => row.OrderNumber is null || !forecast.ReturnBilled.Contains((connection, row.OrderNumber)));
+            // A shop that said it pays nothing for a return's way back is charged none, nor is the way back of a parcel never delivered (ReportCosts.NeverDelivered).
+            var returned = !own.PaysReturn ? 0 : returns.Count(row => row.OrderNumber is null
+                || !forecast.ReturnBilled.Contains((connection, row.OrderNumber)) && forecast.NeverDelivered?.Contains((connection, row.OrderNumber)) != true);
             if (shipped > 0) result.Add(new("CARGO", shipped, tariff is { } rate ? MoneyRounding.Round(shipped * rate) : 0m, tariff));
             if (returned > 0) result.Add(new("RETURN_CARGO", returned, tariff is { } rate2 ? MoneyRounding.Round(returned * rate2) : 0m, tariff));
         }

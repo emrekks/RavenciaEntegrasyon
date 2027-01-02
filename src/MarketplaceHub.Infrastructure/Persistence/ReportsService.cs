@@ -110,6 +110,7 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
         var learnedDesi = reads.Run(service => service.LearnedDesiAsync(tenantId, cancellationToken));
         var storeCosts = reads.Run(service => service.StoreCostsAsync(tenantId, allowed, cancellationToken));
         var ownCosts = reads.Run(service => service.OwnCostsAsync(tenantId, allowedIds, cancellationToken));
+        var learnedFees = reads.Run(service => service.LearnedFeesAsync(tenantId, allowed, cancellationToken));
         var questionTimes = reads.Run(service => service.QuestionTimesAsync(tenantId, allowed, current, cancellationToken));
         // Both periods' brand and category names: a product sold only in the previous period (Düşenler) is named too.
         var names = reads.After(lines, previousLines, (service, rows, previousRows) => service.CatalogNamesAsync(tenantId, [.. rows, .. previousRows], cancellationToken));
@@ -123,11 +124,11 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
 
         var input = new ReportInput(current, granularity, timezone, allowed, orders.Result, orderExtras.Result, lines.Result, lineExtras.Result, claims.Result, packages.Result,
             names.Result, includeTest, finance.Result, charged.Result?.Commissions, new ReportDesiInput(learnedDesi.Result, declared.Result), charged.Result?.Charges, storeCosts.Result, ownCosts.Result,
-            charged.Result?.Refunded, timeProvider.GetUtcNow());
+            charged.Result?.Refunded, timeProvider.GetUtcNow(), learnedFees.Result);
         var previousInput = new ReportInput(previous, granularity, timezone, allowed, previousOrders.Result, previousOrderExtras.Result, previousLines.Result,
             previousLineExtras.Result, previousClaims.Result, previousCarriers.Result, names.Result, includeTest, previousFinance.Result, previousCharged.Result?.Commissions,
             new ReportDesiInput(learnedDesi.Result, previousDeclared.Result), previousCharged.Result?.Charges, storeCosts.Result, ownCosts.Result,
-            previousCharged.Result?.Refunded, timeProvider.GetUtcNow());
+            previousCharged.Result?.Refunded, timeProvider.GetUtcNow(), learnedFees.Result);
         var stockVariants = ReportBuilder.StockCandidates(input);
         var stock = stockVariants.Length == 0
             ? new Dictionary<Guid, decimal>()
@@ -306,7 +307,8 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
             await FinanceAsync(tenantId, allowed, orders, current, cancellationToken),
             charged?.Commissions,
             new ReportDesiInput(await LearnedDesiAsync(tenantId, cancellationToken), await DeclaredDesiAsync(tenantId, allowed, orders, cancellationToken)), charged?.Charges,
-            await StoreCostsAsync(tenantId, allowed, cancellationToken), await OwnCostsAsync(tenantId, allowedIds, cancellationToken), charged?.Refunded, timeProvider.GetUtcNow());
+            await StoreCostsAsync(tenantId, allowed, cancellationToken), await OwnCostsAsync(tenantId, allowedIds, cancellationToken), charged?.Refunded, timeProvider.GetUtcNow(),
+            await LearnedFeesAsync(tenantId, allowed, cancellationToken));
     }
 
     // Fiyat Hesapla's hints: each live store's commission, cargo and service fee on the clothing orders of the last 60
@@ -478,6 +480,7 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
                    Barcode = line.Barcode,
                    UnitPrice = line.UnitPrice,
                    PlatformDiscount = line.PlatformDiscount ?? 0m,
+                   RawStatus = line.RawStatus,
                    OrderedQuantity = line.OrderedQuantity,
                    CancelledQuantity = line.CancelledQuantity,
                    ReturnedQuantity = unbookedReturns.Contains(row.Order.Id) ? 0m : line.ReturnedQuantity,
@@ -736,6 +739,9 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
             .GroupBy(row => (row.ConnectionId, row.OrderNumber))
             .Select(group => new ReportParcelDesi.Parcel(parcels[group.Key], group.Select(row => row.Line).ToList())));
     }
+
+    private Task<Dictionary<Guid, ReportLearnedFee>> LearnedFeesAsync(Guid tenantId, IReadOnlyDictionary<Guid, ReportChannelView> allowed, CancellationToken cancellationToken) =>
+        ReportLearnedFees.ReadAsync(db, tenantId, [.. allowed.Values.Where(channel => channel.PlatformCode == PlatformCodes.Hepsiburada).Select(channel => channel.Id)], timeProvider.GetUtcNow(), cancellationToken);
 
     // By Hepsiburada order: the desi Hepsiburada put on its lines (ReportParcelDesi.Declared); an order without one is left out.
     private async Task<IReadOnlyDictionary<Guid, decimal>> DeclaredDesiAsync(Guid tenantId, IReadOnlyDictionary<Guid, ReportChannelView> allowed, IReadOnlyList<ReportOrderRow> orders,

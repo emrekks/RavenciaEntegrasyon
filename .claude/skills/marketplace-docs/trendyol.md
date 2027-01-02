@@ -700,6 +700,8 @@ packages only, no claim events.
 - Cargo invoice lines typed "İade Kargo Bedeli" name their order, as "Gönderi Kargo
   Bedeli" lines do. "Yurtdışı Operasyon Iade Bedeli" (OTHER_FINANCIALS, category OTHER_DEDUCTION) names no order, so the reports count it by its transaction date, among the deductions tied to
   no order. The overview's İade Kargo Zararı is both, billed amounts only (an unbilled return is not estimated there).
+- A parcel never delivered and brought back (order RETURNED, lines `UnDeliveredAndReturned`) is billed its way out alone (live, 2 Jan 2027:
+  0 of 10 with a billed shipment had a return line, 49-117 days on; all 397 delivered and returned ones had one, at most 36 days after the return). The reports and Hakediş estimate none (`ReportCosts.NeverDelivered`).
 - Returns page sort and filter (11 Nov 2026): `ReturnClaim.RequestedAt` is the claim request date the İadeler page sorts by (default "En Yeni İade Talebi") and its "İade Talep Tarihi" range filters by (Istanbul days; an undated claim is left out while a range is set); a claim without it lists last, never guessed. Trendyol: getClaims `claimDate` only (GMT epoch ms; `createdDate`/`requestDate` are not taken). Claims stored before it are dated by RETURN_LIFECYCLE, one claimIds request of 20 undated claims per run (`DateTrendyolReturnRequestsAsync`, cursor RETURN_REQUESTED_AT); claim-built orders' snapshot claimDate dated 23 older claims in migration AddReturnClaimRequestedAt (`TrendyolJsonMapper.Returns`).
 
 ## Resend packages ("Yeniden Gönderim", 11 Nov 2026, live read-only)

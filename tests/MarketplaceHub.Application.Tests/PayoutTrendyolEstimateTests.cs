@@ -101,6 +101,17 @@ public sealed class PayoutTrendyolEstimateTests
         Assert.Equal((2 * 98.34m, 98.34m, 2 * 13.19m), (Estimates(OwnStoreCosts.None)["CARGO"], Estimates(OwnStoreCosts.None)["RETURN_CARGO"], Estimates(OwnStoreCosts.None)["PLATFORM_FEE"]));
     }
 
+    // Trendyol bills no way back of a parcel it could not deliver (ReportCosts.NeverDelivered), as the reports cost it.
+    [Fact]
+    public void An_undelivered_parcels_way_back_is_not_estimated()
+    {
+        PayoutRow[] rows = [Line("u1", "P1", "Sale", 599m, 0m, 470.21m, Thursday12), Line("u2", "P1", "Return", 0m, 599m, 470.21m, Thursday12),
+            Line("u3", "P2", "Sale", 599m, 0m, 470.21m, Thursday12), Line("u4", "P2", "Return", 0m, 599m, 470.21m, Thursday12)];
+        var estimates = Assert.Single(PayoutBuilder.Build(rows, [], Stores, Today, 90, [], forecast: Forecast() with { NeverDelivered = new HashSet<(Guid, string)> { (Store, "O-P1") } }).Upcoming).Estimates!;
+        Assert.Equal((1, 98.34m), (estimates.Single(x => x.Kind == "RETURN_CARGO").Count, estimates.Single(x => x.Kind == "RETURN_CARGO").Amount));
+        Assert.Equal(2, estimates.Single(x => x.Kind == "CARGO").Count);
+    }
+
     [Fact]
     public void A_turkiye_payout_day_loses_cargo_platform_fee_withholding_tax_and_the_gulf_international_fee()
     {

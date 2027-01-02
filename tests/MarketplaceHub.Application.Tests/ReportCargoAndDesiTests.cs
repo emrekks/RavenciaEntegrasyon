@@ -36,7 +36,13 @@ public sealed class ReportCargoAndDesiTests
     [InlineData(true, false, 98.34, 0, 0, "RO")]
     [InlineData(false, false, 98.34, 98.34, 0, "SA")]
     [InlineData(true, true, 196.68, 0, 0, "RO")]
-    public void A_returned_orders_unbilled_return_cargo_is_estimated_in_the_period_as_in_the_order(bool shipmentBilled, bool returnBilled, decimal expected, decimal estimated, int unbilledReturns, string storeFront = "TR")
+    // Nor for a parcel it could not deliver and brought back (live: none of 10, up to 117 days on); one it does bill still counts.
+    [InlineData(true, false, 98.34, 0, 0, "TR", "UnDeliveredAndReturned")]
+    [InlineData(false, false, 98.34, 98.34, 0, "TR", "UnDeliveredAndReturned")]
+    [InlineData(true, true, 196.68, 0, 0, "TR", "UnDeliveredAndReturned")]
+    // Delivered and sent back by the customer: billed every time.
+    [InlineData(true, false, 196.68, 98.34, 1, "TR", "Returned")]
+    public void A_returned_orders_unbilled_return_cargo_is_estimated_in_the_period_as_in_the_order(bool shipmentBilled, bool returnBilled, decimal expected, decimal estimated, int unbilledReturns, string storeFront = "TR", string? lineStatus = null)
     {
         var store = Guid.NewGuid();
         var (order, line) = (Guid.NewGuid(), Guid.NewGuid());
@@ -47,20 +53,31 @@ public sealed class ReportCargoAndDesiTests
         var finance = new ReportFinance([], items, new HashSet<(Guid, string)>(), new Dictionary<Guid, MarketplaceFinanceSyncState?> { [store] = ReadState(store) },
             new Dictionary<Guid, ReportCargoSample> { [store] = new(98.34m, 1) });
         var input = Input(new Dictionary<Guid, ReportChannelView> { [store] = new(store, "TRENDYOL", "Trendyol", false) },
-            [new() { Id = order, ConnectionId = store, OrderNumber = "R-1", DerivedStatus = "DELIVERED", Amount = 100m, LineValue = 100m, LineBack = 100m, RealAt = at, OrderedAt = at, StoreFrontCode = storeFront }],
-            [new() { Id = line, OrderId = order, Title = "X", Sku = "X", Barcode = "X", UnitPrice = 100m, OrderedQuantity = 1m, ReturnedQuantity = 1m, VatRate = 10m, CostPrice = 40m }],
+            [new() { Id = order, ConnectionId = store, OrderNumber = "R-1", DerivedStatus = lineStatus is null ? "DELIVERED" : "RETURNED", Amount = 100m, LineValue = 100m, LineBack = 100m, RealAt = at, OrderedAt = at, StoreFrontCode = storeFront }],
+            [new() { Id = line, OrderId = order, Title = "X", Sku = "X", Barcode = "X", UnitPrice = 100m, OrderedQuantity = 1m, ReturnedQuantity = 1m, VatRate = 10m, CostPrice = 40m, RawStatus = lineStatus }],
             finance);
 
         var facts = ReportBuilder.Facts(input).Orders;
         Assert.True(Assert.Single(facts).Back > 0m);
         var cargo = ReportBuilder.Build(input, Previous(input), new Dictionary<Guid, decimal>()).Costs.Cargo!;
-        var orderCargo = Assert.Single(ReportOrderProfit.Build(input, facts)).Costs.Single(cost => cost.Key == "cargo").Amount;
+        var orderCargo = Assert.Single(ReportOrderProfit.Build(input, facts)).Costs.Single(cost => cost.Key == "cargo");
 
-        Assert.Equal(expected, orderCargo);
+        Assert.Equal((expected, estimated > 0m), (orderCargo.Amount, orderCargo.Estimated));
+        Assert.Equal(expected > 98.34m ? "Kargo (Gönderi ve İade)" : "Kargo", orderCargo.Label);
         Assert.Equal(expected, cargo.Combined);
         Assert.Equal(estimated, cargo.Estimated);
         Assert.Equal(unbilledReturns, cargo.UnbilledReturns);
         Assert.Equal(0, cargo.UnestimatedOrders);
+    }
+
+    // One line of the order reached the customer and came back: that way back is billed.
+    [Fact]
+    public void Only_an_order_wholly_brought_back_undelivered_owes_no_return_cargo()
+    {
+        Assert.True(ReportCosts.NeverDelivered("RETURNED", ["UnDeliveredAndReturned", "UNDELIVEREDANDRETURNED"]));
+        Assert.False(ReportCosts.NeverDelivered("RETURNED", ["UnDeliveredAndReturned", "Returned"]));
+        Assert.False(ReportCosts.NeverDelivered("UNDELIVERED", ["UnDeliveredAndReturned"]));
+        Assert.False(ReportCosts.NeverDelivered("RETURNED", []));
     }
 
     // Two Trendyol stores, A with a cargo tariff and B without, one unbilled order each: A's is estimated, B's is

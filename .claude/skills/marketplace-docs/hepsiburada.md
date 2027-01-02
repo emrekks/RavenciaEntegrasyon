@@ -277,7 +277,9 @@ Claims: NewRequest, AwaitingAction, InDispute, Accepted, Rejected, Refunded, Can
 - Service charges per order (live read-only SQL, 6 Nov 2026):
   `PaymentServiceCostReflection` (net of refunds) and `ProcessingFeeExpense` come to about 0.86 % of the
   sale; `ProcessingFeeExpense` (13.19) is rare. The reports take the order's own cargo, service
-  and `Stoppage` records (`ReportMarketplaceCharges`) and cost 10.99 + VAT (`ReportPlatformCosts`) only without them; Fiyat Hesapla's hint shows the records' mean (`ReportPriceAssumptions`).
+  and `Stoppage` records (`ReportMarketplaceCharges`) and, without them, the mean share of the payment its orders of the last
+  60 days without a return were charged (`ReportLearnedFees`), 10.99 + VAT (`ReportPlatformCosts`) with fewer than five; a return gives the
+  same share of the returned amount back (live, 2 Jan 2027: 0.871-0.875 % on every settled order); Fiyat Hesapla's hint shows the records' mean (`ReportPriceAssumptions`).
 - What the cargo is billed by (live, Oct-Dec 2026): not the order's `totalDeci` (every hepsiJET order above
   2 desi was billed the 0-2 desi price, 98.39), and the barem by the price paid, without Hepsiburada's own discount (seen on one
   order: billed 91.19 = 75.99 + VAT; every other recorded hepsiJET order was billed 98.39, 25 Dec 2026).

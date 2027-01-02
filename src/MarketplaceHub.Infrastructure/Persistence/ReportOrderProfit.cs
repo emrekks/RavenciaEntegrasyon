@@ -78,7 +78,6 @@ internal static class ReportOrderProfit
             var abroad = ReportBuckets.Abroad(order.Country);
             var unknownCountry = order.Country == ReportBuckets.UnknownCountry;
             var trendyol = order.PlatformCode == PlatformCodes.Trendyol;
-            var keptVatFree = abroad ? 0m : order.Lines.Sum(ReportCosts.VatFree);
             var costs = new List<ReportOrderProfitCostView>();
 
             // The product cost of the kept units; unknown when a kept line has none, or when the order holds a line the
@@ -117,14 +116,14 @@ internal static class ReportOrderProfit
                 var learned = finance?.CargoSamples.GetValueOrDefault(store)?.PerOrder;
                 var perOrder = own.TrendyolCargo(learned, finance?.StartsCargo(store) == true);
                 var billed = cargo.GetValueOrDefault(id);
-                var unbilled = (!shipped.Contains(id) ? 1 : 0) + (order.Back > 0 && own.PaysReturn && !ReportBuckets.Abroad(order.Country) && !returnBilled.Contains(id) ? 1 : 0);
+                var unbilled = (!shipped.Contains(id) ? 1 : 0) + (!returnBilled.Contains(id) && ReportCosts.OwesReturnCargo(order, own) ? 1 : 0);
                 var estimated = unbilled * (perOrder ?? 0m);
                 // A cargo neither billed nor estimable (nothing typed, no cargo billed in the 60 days before the period's end, and not a
                 // store that never had an invoice) is unknown, and so the profit, as the report's cargo is (ReportCosts); never 0 "from
                 // the invoice".
                 var isEstimate = unbilled > 0 && perOrder is not null;
                 orderCargo = unbilled > 0 && perOrder is null ? null : MoneyRounding.Round(billed + estimated);
-                costs.Add(new("cargo", order.Back > 0 ? "Kargo (Gönderi ve İade)" : "Kargo", orderCargo, isEstimate,
+                costs.Add(new("cargo", returnBilled.Contains(id) || ReportCosts.OwesReturnCargo(order, own) ? "Kargo (Gönderi ve İade)" : "Kargo", orderCargo, isEstimate,
                     orderCargo is null ? "Kargo faturası henüz yok ve son 60 günde faturalanmış kargo olmadığı için tahmin edilemedi"
                     : isEstimate ? OwnStoreCostTexts.TrendyolCargo(own, learned) : "Kargo faturasından"));
                 // Trendyol bills the service fee and the withholding tax by payment day on invoices tied to no order, so an
@@ -142,11 +141,11 @@ internal static class ReportOrderProfit
                     : shared.Contains((id, MarketplaceFinanceCategories.ServiceFee)) && order.PackageFees.Contains(TrendyolSameDay.ShippingUnknown) ? UnknownDayShare
                     : RecordSource(shared.Contains((id, MarketplaceFinanceCategories.ServiceFee)))));
                 costs.Add(new("stoppage", "Stopaj", stoppage, !realTax, realTax ? RecordSource(shared.Contains((id, MarketplaceFinanceCategories.Stoppage)))
-                    : azerbaijan ? "Azerbaycan vitrininde stopaj kesilmez" : "KDV hariç satışın %1'i"));
+                    : azerbaijan ? "Azerbaycan vitrininde stopaj kesilmez" : abroad ? "Satışın %1'i" : "KDV hariç satışın %1'i"));
             }
             else
             {
-                var costed = ReportPlatformOrderCost.Of(input, order, carriers, keptVatFree);
+                var costed = ReportPlatformOrderCost.Of(input, order, carriers);
                 var estimate = costed.Cost;
                 var record = ReportMarketplaceCharges.SourceLabel(order.PlatformCode);
                 // An own store that entered no costs: its cargo and payment fee are unknown, and so the profit.
@@ -162,8 +161,10 @@ internal static class ReportOrderProfit
                     : costed.UnknownCarrier ? "Kargo firması bilinmiyor; hepsiJET desi tablosundan (barem uygulanmadan) varsayıldı"
                     : costed.UnstatedDesi ? "Bu desi için tarifede kesin fiyat yok; en yakın fiyattan varsayıldı, gerçek tutar daha yüksek olabilir"
                     : "Platformun 2026 kargo tarifesinden"));
-                costs.Add(new("serviceFee", "Hizmet Bedeli", serviceFee, costed.Real.ServiceFee is null, costed.Real.ServiceFee is not null ? record : own.TypedFee ? OwnStoreCostTexts.TypedFee : "Platformun 2026 tarifesinden"));
-                costs.Add(new("stoppage", "Stopaj", stoppage, costed.Real.Stoppage is null, costed.Real.Stoppage is null ? "KDV hariç satışın %1'i" : record));
+                costs.Add(new("serviceFee", "Hizmet Bedeli", serviceFee, costed.Real.ServiceFee is null, costed.Real.ServiceFee is not null ? record : own.TypedFee ? OwnStoreCostTexts.TypedFee
+                    : input.LearnedFees?.ContainsKey(store) == true ? "Mağazanın son 60 gündeki Hepsiburada kayıtlarının ortalama oranından" : "Platformun 2026 tarifesinden"));
+                costs.Add(new("stoppage", "Stopaj", stoppage, costed.Real.Stoppage is null, costed.Real.Stoppage is not null ? record
+                    : order.Lines.Any(line => line.Row.PlatformDiscount > 0m) ? "Müşterinin ödediği tutarın KDV hariç %1'i" : "KDV hariç satışın %1'i"));
                 if (paymentFee != 0m) costs.Add(new("paymentFee", "Ödeme Komisyonu", paymentFee, true, paymentFee is null ? "Mağazanın sipariş masrafları girilmemiş" : "Ödeme kuruluşunun oranından"));
             }
             // Other charges Trendyol tied to the order (a penalty, an early payment fee…).

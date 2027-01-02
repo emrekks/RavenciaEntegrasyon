@@ -45,6 +45,16 @@ public sealed class PayoutSameDayFeePostgreSqlTests(PostgreSqlTenantIsolationFix
                 seed.Orders.Add(NewOrder(tenant.Id, connection.Id, order, snapshot));
                 seed.MarketplaceFinanceTransactions.Add(Sale(tenant.Id, connection.Id, order));
             }
+            // Both SD-C and SD-D came back; SD-C was never delivered, so only SD-D's way back is estimated.
+            foreach (var (order, status) in new[] { ("SD-C", "UnDeliveredAndReturned"), ("SD-D", "Returned") })
+            {
+                var sold = seed.Orders.Local.Single(row => row.OrderNumber == order);
+                sold.DerivedStatus = "RETURNED";
+                seed.OrderLines.Add(new OrderLine { Id = Guid.CreateVersion7(), TenantId = tenant.Id, OrderId = sold.Id, ExternalLineId = order, Sku = "B-1", Barcode = "B-1", TitleSnapshot = "Bluz", SourceSnapshotJson = "{}", OrderedQuantity = 1m, UnitPrice = 100m, VatRate = 10m, RawStatus = status });
+                var back = Sale(tenant.Id, connection.Id, order);
+                (back.ExternalId, back.RequestedType, back.Category, back.Credit, back.Debt) = ($"r-{order}", "Return", MarketplaceFinanceCategories.Return, 0m, 100m);
+                seed.MarketplaceFinanceTransactions.Add(back);
+            }
             await seed.SaveChangesAsync();
         }
         try
@@ -53,7 +63,8 @@ public sealed class PayoutSameDayFeePostgreSqlTests(PostgreSqlTenantIsolationFix
             var view = (await new PayoutsService(db, new FixedClock(Now)).SummaryAsync(tenant.Id, new PayoutQuery([], null, false), CancellationToken.None)).Value!;
 
             var day = Assert.Single(view.Upcoming, group => group.Region == PayoutBuilder.TrGulf && group.Kind == "PAYOUT_DAY");
-            Assert.Equal((Due, 8), (day.Day, day.Records));
+            Assert.Equal((Due, 10), (day.Day, day.Records));
+            Assert.Equal((8, 1), (day.Estimates!.Single(x => x.Kind == "CARGO").Count, day.Estimates!.Single(x => x.Kind == "RETURN_CARGO").Count));
             var fees = day.Estimates!.Where(x => x.Kind == "PLATFORM_FEE").Select(x => (x.Count, x.Rate)).ToList();
             Assert.Equal([(7, (decimal?)ReportCosts.PlatformServiceFeePerOrder), (1, (decimal?)ReportCosts.SameDayPlatformServiceFeePerOrder)], fees);
         }

@@ -40,7 +40,9 @@ internal sealed record ReportInput(
     // The Hepsiburada, n11 and Pazarama orders whose records already give a commission back (ReportCommissionRefunds).
     IReadOnlySet<Guid>? RefundedCommissions = null,
     // The moment the report is made, for the days a commission refund is waited for; null waits for none.
-    DateTimeOffset? Now = null)
+    DateTimeOffset? Now = null,
+    // By Hepsiburada store: the service fee its recent records show (ReportLearnedFees); a store that is not here keeps the tariff's.
+    IReadOnlyDictionary<Guid, ReportLearnedFee>? LearnedFees = null)
 {
     // What the shop typed for the store, as every page of the period takes it: a Trendyol store whose statement is not read yet is costed
     // without it, since the sales report leaves such a store's costs out altogether (ReportCosts) and the order profit must agree.
@@ -116,6 +118,8 @@ internal sealed class ReportLineRow
     public decimal UnitPrice { get; init; }
     // The marketplace's own discount per unit (OrderLine.PlatformDiscount), 0 when unknown: part of the seller's revenue.
     public decimal PlatformDiscount { get; init; }
+    // The marketplace's own word for the line's state (ReportCosts.NeverDelivered).
+    public string? RawStatus { get; init; }
     public decimal OrderedQuantity { get; init; }
     public decimal CancelledQuantity { get; init; }
     public decimal ReturnedQuantity { get; init; }

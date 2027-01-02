@@ -327,7 +327,7 @@ Bu bölüm, komisyon ve kargo tarifesi dışında sipariş ya da satış başın
 
 | Bedel | Tutar | KDV dahil | Neye uygulanır | Geçerlilik | Güven |
 |---|---|---|---|---|---|
-| Hizmet Bedeli | **10,99 + KDV** | 13,19 | Her teslimat, barem gönderileri dahil | 21 Eylül 2026'dan beri | D (tek blog; HB ekstresiyle doğrulanmalı) |
+| Hizmet Bedeli | **10,99 + KDV** | 13,19 | Her teslimat, barem gönderileri dahil | 21 Eylül 2026'dan beri | D (tek blog). Kendi ekstrelerimiz (Ekim-Aralık 2026) doğrulamadı: her siparişte ödenen tutarın yaklaşık %0,87'si, 13,19 TL yalnız birkaç siparişte |
 | Hizmet Bedeli (önceki) | 10,50 + KDV | 12,60 | Her teslimat; barem gönderileri hariç | 2 Ocak – 20 Eylül 2026 | B |
 | İşlem / ödeme bedeli | Ayrı kalem yok, Hizmet Bedeli'ne dahil | — | — | 5 Temmuz 2025'ten beri | B |
 | E-ticaret stopajı | %1 | — | Hakedişten kesilir | 1 Ocak 2025'ten beri | B |
@@ -365,7 +365,7 @@ Bu bölüm, komisyon ve kargo tarifesi dışında sipariş ya da satış başın
 - **Dayanak:** 7524 sayılı Kanun; oran Cumhurbaşkanı Kararı 9284 ile %1. Yürürlük 1 Ocak 2025. 2026'da değişiklik yok.
 - **Matrah:** KDV hariç satış bedeli. Komisyon ve kargo matrahtan düşülmez.
 - **Kesinti:** Pazaryeri hakedişten keser; faturada görünmez. Satıcı geçici ve yıllık beyanda mahsup eder.
-- Mikro ihracat satışlarında stopaj olup olmadığına dair açık bir kaynak yok. Panel stopajı yalnızca yurt içi satışa uyguluyor.
+- Mikro ihracat satışlarında stopaj olup olmadığına dair açık bir kaynak yok. Trendyol'un ödemeleri gösteriyor: Azerbaycan dışındaki yurt dışı satışın tamamından (KDV ayrılmadan) %1 kesiliyor; panel de böyle hesaplar.
 
 ## 7. Shopify (kendi mağazamız)
 
@@ -467,13 +467,15 @@ Kesintilerdeki KDV genel kurala göre indirilecek KDV'dir: kâr hesabında maliy
 
 **Trendyol** (`ReportCosts.cs` › `ReportCargoSample`; `TrendyolPlatformFee.cs` › `TrendyolPlatformFee`):
 - Kargo faturası gelmemiş siparişe mağazanın girdiği kargo tutarı, girilmemişse mağazanın güncel kargo tarifesi yazılır: kargo faturalarının son 30 gününde (o aralıkta fatura yoksa son 60 gününde) en sık faturalanan gönderi tutarı (Eki 2026: 98,34 TL). O aralıkta da fatura yoksa kargo bilinmiyor kalır; mağazaya hiç kargo faturası gelmemişse 100 TL sayılır (`OwnStoreCosts.cs` › `StartingTrendyolCargo`). Desi tablosu ve barem uygulanmaz.
-- Hesap kaydı olmayan siparişte tahmin edilenler: platform hizmet bedeli mağazanın girdiği tutar, girilmemişse 13,19 TL (aynı gün kargoya verilen "Bugün Kargoda" paketinde 5,99 TL, Azerbaycan'da 10,99 TL KDV'siz), yurt dışı siparişte (Azerbaycan dahil) ayrıca %6 uluslararası hizmet bedeli; her siparişte KDV'siz satışın %1'i stopaj (Azerbaycan'da yok).
+- Hesap kaydı olmayan siparişte tahmin edilenler: platform hizmet bedeli mağazanın girdiği tutar, girilmemişse 13,19 TL (aynı gün kargoya verilen "Bugün Kargoda" paketinde 5,99 TL, Azerbaycan'da 10,99 TL KDV'siz), yurt dışı siparişte (Azerbaycan dahil) ayrıca %6 uluslararası hizmet bedeli; stopaj yurt içinde KDV'siz satışın, yurt dışında satışın tamamının %1'i (Azerbaycan'da yok).
+- İade edilen siparişe dönüş kargosu da yazılır; yurt dışı vitrinin siparişine ve müşteriye teslim edilemeden geri gelen siparişe yazılmaz (`ReportCosts.cs` › `OwesReturnCargo`). Kendi faturalarımız (Ağustos-Aralık 2026): teslim edilemeyen ve gidişi faturalanan 10 siparişin hiçbirine dönüş kesilmedi, teslim edilip iade edilen 397 siparişin hepsine kesildi.
 
 **Hepsiburada, N11, Pazarama, PTT AVM, Shopify** (`ReportPlatformCosts.cs` › `ReportPlatformCosts`): Hepsiburada, N11 ve Pazarama'da finans kaydı okunan siparişin kargosu, hizmet bedeli ve stopajı pazaryerinin kestiği tutardır (`ReportMarketplaceCharges.cs` › `ByOrder`); kaydı olmayan kalemde ve öteki platformlarda mağazanın girdiği tutar (`OwnStoreCosts.cs` › `OwnStoreCosts`), girilmemişse bu belgedeki tarifeler kullanılır; satış komisyonu Hepsiburada, N11 ve Pazarama'da finans kaydı okunan siparişte gerçek tutardır, diğerlerinde tahmindir.
 - Kargo, paketin kargo firması ve desisiyle, barem sınırları içinde barem fiyatıyla bulunur. Hepsiburada'da barem sınırı müşterinin ödediği tutara bakar, Hepsiburada'nın kendi indirimi eklenmez (canlı: indirimli bir sipariş 75,99 TL + KDV faturalandı). Bu kural tek sipariş ölçümüne dayanır, resmî dayanağı yoktur; 4,4 desi üstünde örnek yok. Diğerlerinde sipariş tutarına bakılır.
 - 30 desiyi aşan paket: N11, Pazarama ve PTT AVM'de listenin 31-100 desi fiyatı, 100 üstünde listedeki desi başı ek (`ReportHeavyParcelTariff.cs` › `Of`). Kesin fiyatı bilinmeyen desi (Hepsiburada'da 31, Kolay Gelsin'de 30 üstü; N11'de 100 ve üstü, Pazarama ve PTT AVM'de 100 üstü) en yakın liste fiyatından varsayılır ve rapor bunu yazar; "ağır kargo" ek ücreti eklenmez. Shopify'da sipariş başına 120 TL kargo ve kartlı ödeme (iyzico %4,29 + 0,25 TL, Shopify %2) varsayılır; stopaj yoktur.
 - Desi sırasıyla şuradan alınır (`ReportParcelDesi.cs` › `ReportParcelDesi`): Hepsiburada siparişinde bütün ürünlerin Trendyol faturalarından öğrenilmiş desisi (ürünün kendisinin, yoksa kategorisinin ortalaması) varsa o (Hepsiburada kendi yazdığı desiye göre faturalamıyor: 2 desiyi aşan hepsiJET siparişlerinin hepsi 0-2 desi fiyatından, 98,39 TL faturalandı), yoksa Hepsiburada'nın siparişe yazdığı desi; diğerlerinde her satır için ürüne girilen desi, Trendyol'un faturaladığı paketlerden öğrenilen ürün ya da kategori desisi, mağaza ortalaması. Hiçbir satır için desi bilinmiyorsa paket 1 desi sayılır.
-- Hizmet bedelleri (KDV dahil): Hepsiburada sipariş başına 10,99 TL + KDV; N11 satışın %1 + %0,67'si + KDV; Pazarama sipariş başına 6,90 TL + KDV (8,28 TL); PTT AVM satışın %1,5'i.
-- Tamamen iade edilen pazaryeri siparişinde dönüş kargosu da satıcıya yazılır.
+- Hizmet bedelleri (KDV dahil): Hepsiburada'da mağazanın son 60 gündeki kayıtlarından öğrenilen ortalama oran (`ReportLearnedFees.cs` › `Learn`; canlıda müşterinin ödediği tutarın yaklaşık %0,87'si, seyrek olarak ayrıca 13,19 TL işlem bedeli), en az 5 iadesiz sipariş yoksa sipariş başına 10,99 TL + KDV; N11 satışın %1 + %0,67'si + KDV; Pazarama sipariş başına 6,90 TL + KDV (8,28 TL); PTT AVM satışın %1,5'i.
+- İade edilen pazaryeri siparişinde, kısmi iadede de, dönüş kargosu satıcıya yazılır (Hepsiburada kısmi iadede de iki paket faturaladı). Shopify'da yalnız tamamı iade edilen siparişte ve mağaza iade kargosunu ödediğini yazdıysa.
+- Hepsiburada'nın stopajı, müşterinin ödediği tutarın (Hepsiburada'nın kendi indirimi hariç) KDV'sizinin %1'idir.
 
 Net KDV bütün platformların yurt içi satışlarından hesaplanır. Tarife değişince tablolar bu dosyada ve `ReportPlatformCosts.cs` içinde birlikte güncellenir.
