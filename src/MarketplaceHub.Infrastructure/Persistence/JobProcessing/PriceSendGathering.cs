@@ -29,9 +29,12 @@ internal sealed class PriceSendGathering(
     internal const int MaximumJobs = 500;
     internal const string LeftToOwnSendNote = "Toplu istekte gitmedi; fiyatı ve stoğu kendi gönderimiyle yeniden gidecek.";
 
-    public static bool Enabled(IConfiguration configuration, string platformCode) =>
-        string.Equals(platformCode, PlatformCodes.Pazarama, StringComparison.OrdinalIgnoreCase) && string.Equals(configuration[PazaramaSetting]?.Trim(), "true", StringComparison.OrdinalIgnoreCase)
-        || (configuration[PlatformsSetting] ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Contains(platformCode, StringComparer.OrdinalIgnoreCase);
+    public static bool Enabled(IConfiguration configuration, string platformCode)
+    {
+        var codes = (configuration[PlatformsSetting] ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (string.Equals(configuration[PazaramaSetting]?.Trim(), "true", StringComparison.OrdinalIgnoreCase)) codes.Add(PlatformCodes.Pazarama);
+        return codes.Contains(platformCode);
+    }
 
     // The dispatch whose turn it is.
     public sealed record Turn(Guid TenantId, Guid ConnectionId, Guid VariantId, Guid? JobId, string? SourceEventId, string Trigger, string CorrelationId, StockDispatchOrigin? Origin);
@@ -150,7 +153,32 @@ internal sealed class PriceSendGathering(
     // met a passing error, or the request was refused whole, which names no line): each goes by itself. Queued like a late answer's correction (StockProjectionOutbox.EnqueueSupersededAsync), in
     // the caller's save: never gathered again, under the connection's switches and the order read wait, with what the marks say is due.
     public Task LeaveToOwnSendsAsync(Guid tenantId, Guid connectionId, Guid jobId, IReadOnlyCollection<Guid> variantIds, CancellationToken cancellationToken) =>
-        StockProjectionOutbox.EnqueueSupersededAsync(db, tenantId, connectionId, jobId, variantIds, timeProvider.GetUtcNow(), cancellationToken);
+        variantIds.Count == 0 ? Task.CompletedTask : StockProjectionOutbox.EnqueueSupersededAsync(db, tenantId, connectionId, jobId, variantIds, timeProvider.GetUtcNow(), cancellationToken);
+
+    // A gathered send refused whole (RefusedOverItsLines): no line is refused or marked sent, each goes by itself.
+    public async Task<JobExecutionResult> LeaveWholeAsync(Guid tenantId, Guid jobId, PriceInventoryJobPayload payload, CancellationToken cancellationToken)
+    {
+        await LeaveToOwnSendsAsync(tenantId, payload.ConnectionId, jobId, payload.GatheredVariantIds!, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+        return JobExecutionResult.SuccessWithNote(LeftToOwnSendCode, $"Pazaryeri toplu isteği bütünüyle geri çevirdi; {payload.Lines.Count} satır tek tek gönderilecek.");
+    }
+
+    // The same when the refusal came as the batch's answer: its logged lines are settled first. Null: the refusal stands as it is.
+    public async Task<JobExecutionResult?> LeaveRejectedAsync(Guid tenantId, Guid jobId, PriceInventoryJobPayload payload, CancellationToken cancellationToken)
+    {
+        if (!RefusedOverItsLines(payload, null)) return null;
+        await PriceStockSendLogRecorder.SettleAllAsync(db, tenantId, jobId, payload.ExternalOperationId!, PriceStockSendResults.Failed, PriceStockService.NotSentRowCode, LeftToOwnSendNote, timeProvider.GetUtcNow(), cancellationToken);
+        return await LeaveWholeAsync(tenantId, jobId, payload, cancellationToken);
+    }
+
+    // A line of a gathered send that got no answer of its own goes by itself instead of waiting, with a problem record, for the next send.
+    public static bool LeftToItsOwnSend(PriceInventoryJobPayload payload, PendingSendLog sendLog, PriceInventoryPushLine line, List<Guid> left)
+    {
+        if (payload.GatheredVariantIds is null) return false;
+        left.Add(line.VariantId);
+        SettleLeft(sendLog, line);
+        return true;
+    }
 
     public static void SettleLeft(PendingSendLog sendLog, PriceInventoryPushLine line) => sendLog.Settle(line, PriceStockSendResults.Failed, PriceStockService.NotSentRowCode, LeftToOwnSendNote);
 
@@ -162,9 +190,6 @@ internal sealed class PriceSendGathering(
     // A send cut off part-way or failed as a whole: what went and what goes by itself.
     public static JobExecutionResult? LeftNote(int taken, int left) => left == 0 ? null
         : JobExecutionResult.SuccessWithNote(LeftToOwnSendCode, $"Toplu gönderim tamamlanmadı: {taken} satır gitti, {left} satır tek tek gönderilecek.");
-
-    public static JobExecutionResult LeftWholeResult(int left) => JobExecutionResult.SuccessWithNote(LeftToOwnSendCode,
-        $"Pazaryeri toplu isteği bütünüyle geri çevirdi; {left} satır tek tek gönderilecek.");
 
     // How a send whose refused lines were told apart ended, with its counts: the trace of the split on the job.
     public static JobExecutionResult IsolatedResult(int taken, int refused, int left, string? operationId)

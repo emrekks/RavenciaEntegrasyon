@@ -369,7 +369,7 @@ internal sealed partial class PriceStockService
                 await DropUnclearSendRowsAsync(tenantId, job.Id, cancellationToken);
                 await PriceStockSendLogRecorder.AddAsync(db, tenantId, connectionId, connection.PlatformCode, job, payload, submit.Error!.RemoteRequestId, timeProvider.GetUtcNow(), PriceStockSendResults.Failed,
                     left ? NotSentRowCode : submit.Error.Code, left ? PriceSendGathering.LeftToOwnSendNote : submit.Error.SafeMessage, cancellationToken);
-                if (left) return await LeaveGatheredToOwnSendsAsync(tenantId, connectionId, job.Id, payload, cancellationToken);
+                if (left) return await Gathering(tenantId, cancellationToken).LeaveWholeAsync(tenantId, job.Id, payload, cancellationToken);
             }
             await db.SaveChangesAsync(cancellationToken);
             // Trendyol (15 minutes) and PTT AVM (five) refuse a request identical to one they took a moment ago. When
@@ -439,11 +439,8 @@ internal sealed partial class PriceStockService
         TrackReceived();
         if (operation.Value!.Status.Equals("IN_PROGRESS", StringComparison.OrdinalIgnoreCase)) return JobExecutionResult.Retry("PRICE_INVENTORY_BATCH_PENDING", "Fiyat-stok gönderiminin sonucu bekleniyor.", TimeSpan.FromSeconds(20),
             payload.ExternalOperationId);
-        if (operation.Value.Status.Equals("REJECTED", StringComparison.OrdinalIgnoreCase) && PriceSendGathering.RefusedOverItsLines(payload, null))
-        {
-            await PriceStockSendLogRecorder.SettleAllAsync(db, tenantId, job.Id, payload.ExternalOperationId, PriceStockSendResults.Failed, NotSentRowCode, PriceSendGathering.LeftToOwnSendNote, timeProvider.GetUtcNow(), cancellationToken);
-            return await LeaveGatheredToOwnSendsAsync(tenantId, connectionId, job.Id, payload, cancellationToken);
-        }
+        if (operation.Value.Status.Equals("REJECTED", StringComparison.OrdinalIgnoreCase)
+            && await Gathering(tenantId, cancellationToken).LeaveRejectedAsync(tenantId, job.Id, payload, cancellationToken) is { } left) return left;
         if (operation.Value.Status.Equals("REJECTED", StringComparison.OrdinalIgnoreCase)) return await SettleSendLogAsync(tenantId, job.Id, payload, PriceStockSendResults.Rejected, JobExecutionResult.Blocked("PRICE_INVENTORY_REJECTED",
             "Pazar yeri fiyat-stok isteğini satır sonucu vermeden tamamen reddetti; fiyat ve stok değerlerini kontrol edin.", payload.ExternalOperationId), cancellationToken);
         if (!operation.Value.Status.Equals("COMPLETED", StringComparison.OrdinalIgnoreCase)) return await SettleSendLogAsync(tenantId, job.Id, payload, PriceStockSendResults.Unknown,
@@ -579,7 +576,7 @@ internal sealed partial class PriceStockService
             var halfUnconfirmed = operation.Value.UnconfirmedPart == (line.PriceOmitted ? RemoteOperationParts.StockOnly : RemoteOperationParts.Priced);
             if (!found.Found && (operation.Value.UnlistedLinesUnconfirmed || halfUnconfirmed))
             {
-                if (LeftToItsOwnSend(line)) continue;
+                if (PriceSendGathering.LeftToItsOwnSend(payload, sendLog, line, left)) continue;
                 failed++;
                 var unconfirmed = $"Pazar yeri fiyat-stok yüklemesi başarısız döndü ve {line.Barcode} için satır sonucu vermedi; gönderilmiş sayılmadı.";
                 await RecordIssue(tenantId, $"price-inventory:{connectionId}:{line.Barcode}:PRICE_INVENTORY_UPLOAD_FAILED", "PRICE_INVENTORY_UPLOAD_FAILED", unconfirmed, cancellationToken);
@@ -593,7 +590,7 @@ internal sealed partial class PriceStockService
             // cut that never passes (a lasting refusal) is in Sorunlar instead of hiding behind a succeeded job.
             if (found.Found && found.Remote!.Retryable && string.Equals(found.Remote.Status, NotSentLineStatus, StringComparison.Ordinal))
             {
-                if (LeftToItsOwnSend(line)) continue;
+                if (PriceSendGathering.LeftToItsOwnSend(payload, sendLog, line, left)) continue;
                 notSent++;
                 sendLog.Settle(line, PriceStockSendResults.Failed, NotSentRowCode, "Gönderim yarıda kesildi; bu satır pazaryerine gönderilmedi, aynı değerler sonraki gönderimde yeniden gidecek.");
                 await RecordNotSentIssueAsync(tenantId, connectionId, line,
@@ -707,15 +704,6 @@ internal sealed partial class PriceStockService
         }
         await Gathering(tenantId, cancellationToken).LeaveToOwnSendsAsync(tenantId, connectionId, sync.Job.Id, left, cancellationToken);
         return await SettlePolledAnswer(sync, success, failed, superseded, uncertain, notSent, left.Count, stockOnly, priceWritten, movedMarks, confirmedOffers, unknownCodes, confirmedCodes, succeededVariants, stockThrough, cancellationToken);
-
-        // A line of a gathered send that got no answer of its own goes by itself instead of waiting, with a problem record, for the next send.
-        bool LeftToItsOwnSend(PriceInventoryPushLine line)
-        {
-            if (payload.GatheredVariantIds is null) return false;
-            left.Add(line.VariantId);
-            PriceSendGathering.SettleLeft(sendLog, line);
-            return true;
-        }
 
         // The line's price is the marketplace's while its stock is not: the price mark moves on where it still names the price the line carried.
         void RecordPriceAlone(PriceInventoryPushLine line, ChannelOffer offer)

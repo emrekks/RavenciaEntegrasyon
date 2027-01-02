@@ -278,7 +278,7 @@ internal sealed partial class PriceStockService(
             sendLog.Settle(line, PriceStockSendResults.Rejected, issueCode, refusal);
         }
         await QueueSupersededFollowUpsAsync(tenantId, connectionId, jobId, PlatformCodes.Pazarama, movedMarks, cancellationToken);
-        if (left.Count > 0) await Gathering(tenantId, cancellationToken).LeaveToOwnSendsAsync(tenantId, connectionId, jobId, left, cancellationToken);
+        await Gathering(tenantId, cancellationToken).LeaveToOwnSendsAsync(tenantId, connectionId, jobId, left, cancellationToken);
         await PriceStockLineIssues.CloseRefusalsAsync(db, timeProvider, tenantId, connectionId, payload.Lines.Where(line => confirmedOffers.Contains(line.OfferId) && !verdicts.ContainsKey(line.OfferId)), payload.SubmittedAt, cancellationToken);
         await SaveResultsAsync(tenantId, connectionId, jobId, verdicts, cancellationToken);
         await SettleSupersededEffectsAsync(tenantId, connectionId, confirmedOffers, cancellationToken);
@@ -435,14 +435,6 @@ internal sealed partial class PriceStockService(
         return await OrderFreshnessWait.WaitsAsync(db, configuration, timeProvider, tenantId, connectionId, changedAt, cancellationToken)
             ? JobExecutionResult.Deferred(OrderFreshnessGatePolicy.WaitCode, OrderFreshnessGatePolicy.WaitMessage, OrderFreshnessGatePolicy.RecheckDelay)
             : null;
-    }
-
-    // A gathered send refused whole: no line is refused or marked sent, each goes by itself (PriceSendGathering.RefusedOverItsLines).
-    private async Task<JobExecutionResult> LeaveGatheredToOwnSendsAsync(Guid tenantId, Guid connectionId, Guid jobId, PriceInventoryJobPayload payload, CancellationToken cancellationToken)
-    {
-        await Gathering(tenantId, cancellationToken).LeaveToOwnSendsAsync(tenantId, connectionId, jobId, payload.GatheredVariantIds!, cancellationToken);
-        await db.SaveChangesAsync(cancellationToken);
-        return PriceSendGathering.LeftWholeResult(payload.Lines.Count);
     }
 
     // A store's price edits and increases waiting together go in one request (off by default, PriceSendGathering.Enabled).
