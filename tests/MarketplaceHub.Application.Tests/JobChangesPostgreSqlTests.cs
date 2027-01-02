@@ -114,14 +114,14 @@ public sealed class JobChangesPostgreSqlTests(PostgreSqlTenantIsolationFixture f
     {
         var seed = await Seed();
         var now = DateTimeOffset.UtcNow;
-        // The ones before and after it carry the variant too: one had ended before, the other was not there yet.
+        // The ones before and after it carry the variant too; the later one was queued within a second of the dispatch's end.
         var earlier = await AddGathered(seed, JobStatus.Succeeded, now.AddMinutes(-20), now.AddMinutes(-15), 0, 1);
         var gathered = await AddGathered(seed, JobStatus.Succeeded, now.AddMinutes(-10), now.AddMinutes(-8), 0, 1, 2);
-        var later = await AddGathered(seed, JobStatus.Succeeded, now.AddMinutes(-5), now.AddMinutes(-4), 0, 1);
+        var later = await AddGathered(seed, JobStatus.Succeeded, now.AddMinutes(-10).AddSeconds(0.5), now.AddMinutes(-4), 0, 1);
         foreach (var send in new[] { earlier, later }) await AddLines(seed, send.Id, send.CreatedAt, (0, PriceStockSendResults.Applied, null), (1, PriceStockSendResults.Applied, null));
         await AddLines(seed, gathered.Id, now.AddMinutes(-9), (0, PriceStockSendResults.Applied, null), (1, PriceStockSendResults.Rejected, "Fiyat aralık dışında"), (2, PriceStockSendResults.Applied, null));
-        var ran = await AddJoined(seed, 0, JobStatus.Succeeded, now.AddMinutes(-10));
-        var taken = await AddJoined(seed, 1, JobStatus.Cancelled, now.AddMinutes(-10));
+        var ran = await AddJoined(seed, 0, JobStatus.Succeeded, now.AddMinutes(-10), gathered.Id);
+        var taken = await AddJoined(seed, 1, JobStatus.Cancelled, now.AddMinutes(-10), gathered.Id);
         await using var db = fixture.CreateContext();
         var service = Service(db);
 
@@ -140,25 +140,34 @@ public sealed class JobChangesPostgreSqlTests(PostgreSqlTenantIsolationFixture f
         Assert.Equal(3, (await service.PageAsync(seed.Tenant.Id, gathered.Id, new JobChangesQuery(), CancellationToken.None)).Value!.Items.Count);
     }
 
-    // The request has not gone yet: the dispatch says what the request says. One that is not there to be read: it says it joined one.
+    // The request has not gone yet: the dispatch says what the request says. It says only that it joined one when the request dropped its
+    // variant, is deleted, belongs to another shop, or was not written down (a dispatch of before); never another request's line.
     [PostgreSqlFact]
     public async Task A_dispatch_whose_gathered_send_has_no_line_says_so_and_never_that_nothing_changed()
     {
         var seed = await Seed();
         var now = DateTimeOffset.UtcNow;
         var waiting = await AddGathered(seed, JobStatus.Pending, now.AddMinutes(-2), null, 0, 1);
-        var joined = await AddJoined(seed, 0, JobStatus.Cancelled, now.AddMinutes(-1));
-        // Its variant is in no gathered send.
-        var gone = await AddJoined(seed, 3, JobStatus.Succeeded, now.AddMinutes(-1));
+        var joined = await AddJoined(seed, 0, JobStatus.Cancelled, now.AddMinutes(-1), waiting.Id);
+        var stranger = await Seed();
+        var theirs = await AddGathered(stranger, JobStatus.Pending, now.AddMinutes(-2), null, 0, 1);
+        IntegrationJob[] unnamed = [
+            await AddJoined(seed, 3, JobStatus.Succeeded, now.AddMinutes(-1), waiting.Id),
+            await AddJoined(seed, 0, JobStatus.Succeeded, now.AddMinutes(-1), Guid.CreateVersion7()),
+            await AddJoined(seed, 0, JobStatus.Succeeded, now.AddMinutes(-1), theirs.Id),
+            await AddJoined(seed, 0, JobStatus.Succeeded, now.AddMinutes(-1), null)];
         await using var db = fixture.CreateContext();
         var service = Service(db);
 
         var summary = (await service.SummaryAsync(seed.Tenant.Id, joined.Id, CancellationToken.None)).Value!;
         Assert.Equal((waiting.Id, JobChangeOutcomes.Running, 0), (Assert.Single(summary.SpawnedJobs).Id, summary.Outcome, summary.Counts.Sent));
-        var unread = (await service.SummaryAsync(seed.Tenant.Id, gone.Id, CancellationToken.None)).Value!;
-        Assert.Empty(unread.SpawnedJobs);
-        Assert.Equal(JobChangeOutcomes.JoinedGatheredSend, unread.Outcome);
-        Assert.Empty((await service.PageAsync(seed.Tenant.Id, gone.Id, new JobChangesQuery(), CancellationToken.None)).Value!.Items);
+        foreach (var gone in unnamed)
+        {
+            var unread = (await service.SummaryAsync(seed.Tenant.Id, gone.Id, CancellationToken.None)).Value!;
+            Assert.Empty(unread.SpawnedJobs);
+            Assert.Equal(JobChangeOutcomes.JoinedGatheredSend, unread.Outcome);
+            Assert.Empty((await service.PageAsync(seed.Tenant.Id, gone.Id, new JobChangesQuery(), CancellationToken.None)).Value!.Items);
+        }
     }
 
     [PostgreSqlFact]
@@ -573,12 +582,12 @@ public sealed class JobChangesPostgreSqlTests(PostgreSqlTenantIsolationFixture f
         return job;
     }
 
-    // A price edit's dispatch that ended by joining a gathered send.
-    private async Task<IntegrationJob> AddJoined(Seeded seed, int index, JobStatus status, DateTimeOffset completedAt)
+    // A price edit's dispatch that ended by joining a gathered send, whose id PriceSendGathering writes into its payload.
+    private async Task<IntegrationJob> AddJoined(Seeded seed, int index, JobStatus status, DateTimeOffset completedAt, Guid? sendId)
     {
         var variant = seed.Variants[index].Id;
         var job = await AddJob(seed, MarketplaceJobTypes.StockProjectionDispatch, status, completedAt.AddSeconds(-1), completedAt, $"stock:{variant:N}", lastErrorCode: PriceSendGathering.GatheredCode);
-        var payload = System.Text.Json.JsonSerializer.Serialize(new { variantId = variant, sourceEventId = $"price:{seed.Offers[index].Id:N}:p2" });
+        var payload = System.Text.Json.JsonSerializer.Serialize(new { variantId = variant, sourceEventId = $"price:{seed.Offers[index].Id:N}:p2", gatheredJobId = sendId });
         await using var db = fixture.CreateContext();
         await db.IntegrationJobs.Where(x => x.Id == job.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.PayloadJson, payload));
         return job;

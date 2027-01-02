@@ -210,9 +210,10 @@ public sealed class JobChangesService(AppDbContext db, IPriceStockSendLogService
         if (job is null) return null;
         var (from, to) = await RunWindowAsync(job, cancellationToken);
         if (job.JobType == MarketplaceJobTypes.PriceInventorySync) return new(job, JobChangeModes.SendLog, [], [job.Id], from, to);
-        if (job is { JobType: MarketplaceJobTypes.StockProjectionDispatch, LastErrorCode: PriceSendGathering.GatheredCode, ConnectionId: { } store } && Guid.TryParse(PayloadString(job.PayloadJson, "variantId"), out var variantId))
+        if (job is { JobType: MarketplaceJobTypes.StockProjectionDispatch, LastErrorCode: PriceSendGathering.GatheredCode } && Guid.TryParse(PayloadString(job.PayloadJson, "variantId"), out var variantId))
         {
-            IReadOnlyList<IntegrationJob> joined = await PriceSendGathering.JoinedSendAsync(db, tenantId, store, variantId, to, WindowSlack, cancellationToken) is { } send ? [send] : [];
+            Guid? sendId = Guid.TryParse(PayloadString(job.PayloadJson, PriceSendGathering.SendIdProperty), out var id) ? id : null;
+            IReadOnlyList<IntegrationJob> joined = await PriceSendGathering.JoinedSendAsync(db, tenantId, sendId, variantId, cancellationToken) is { } send ? [send] : [];
             return new(job, JobChangeModes.SendLog, joined, [.. joined.Select(x => x.Id)], from, to, variantId);
         }
         if (job.JobType is MarketplaceJobTypes.StockReconciliation or MarketplaceJobTypes.StockProjectionDispatch)

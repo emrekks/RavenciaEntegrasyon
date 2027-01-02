@@ -27,6 +27,8 @@ internal sealed class PriceSendGathering(
     public const string GatheredSummary = "Toplu gönderime katıldı; fiyatı ve stoğu aynı mağazanın bekleyen değişiklikleriyle tek istekte gidiyor.";
     public const string LeftToOwnSendCode = "PRICE_SEND_LEFT_TO_OWN_SEND";
     internal const int MaximumJobs = 500;
+    // In a dispatch's payload: the gathered send its values went into.
+    public const string SendIdProperty = "gatheredJobId";
     internal const string LeftToOwnSendNote = "Toplu istekte gitmedi; fiyatı ve stoğu sonraki gönderimde yeniden gidecek.";
 
     public static bool Enabled(IConfiguration configuration, string platformCode)
@@ -63,7 +65,7 @@ internal sealed class PriceSendGathering(
         var (tenantId, connectionId) = (turn.TenantId, turn.ConnectionId);
         var waiting = await WaitingAsync(tenantId, connectionId, turn.Trigger, changedAt, null, limit, cancellationToken);
         var underWay = await LinesUnderWayAsync(tenantId, connectionId, cancellationToken);
-        if (waiting.Count == 0 && !underWay.Any(line => line.VariantId == turn.VariantId)) return null;
+        if (waiting.Count == 0 && !underWay.Any(x => x.Line.VariantId == turn.VariantId)) return null;
 
         var variantIds = waiting.Select(x => x.VariantId).Append(turn.VariantId).Distinct().ToArray();
         var build = await BuildAsync(tenantId, connectionId, variantIds, cancellationToken);
@@ -71,13 +73,13 @@ internal sealed class PriceSendGathering(
         // Values a job or a gathered send already stands for are not sent a second time: a single send's own rules decide those.
         var keys = build.Value!.Lines.ToLookup(line => line.VariantId, line => PriceInventoryOutboxPolicy.DedupKey(connectionId, [line]));
         if (!keys.Contains(turn.VariantId)) return null;
-        var gathered = underWay.Select(line => PriceInventoryOutboxPolicy.DedupKey(connectionId, [line])).ToHashSet(StringComparer.Ordinal);
-        if (keys[turn.VariantId].All(gathered.Contains)) return Joined();
+        var gathered = underWay.ToLookup(x => PriceInventoryOutboxPolicy.DedupKey(connectionId, [x.Line]), x => x.SendId, StringComparer.Ordinal);
+        if (keys[turn.VariantId].All(gathered.Contains)) return await JoinedAsync(turn, gathered[keys[turn.VariantId].First()].Last(), cancellationToken);
         var allKeys = keys.SelectMany(group => group).ToArray();
         var taken = (await db.IntegrationJobs.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync && allKeys.Contains(x.JobDedupKey))
                 .Select(x => x.JobDedupKey).ToListAsync(cancellationToken))
-            .Concat(gathered).ToHashSet(StringComparer.Ordinal);
+            .Concat(gathered.Select(x => x.Key)).ToHashSet(StringComparer.Ordinal);
         // Two lines of one marketplace code would make the marketplace (or the answer's reading) refuse the whole request: each goes by itself.
         var twice = PriceInventorySendPolicy.VariantsSharingACode(build.Value.Lines);
         var free = keys.Where(group => !group.Any(taken.Contains) && !twice.Contains(group.Key)).Select(group => group.Key).ToArray();
@@ -101,9 +103,9 @@ internal sealed class PriceSendGathering(
             MaxAttempts = 10,
             CreatedAt = now
         });
-        Close(tenantId, waiting, carried, now);
+        Close(tenantId, waiting, carried, id, now);
         await db.SaveChangesAsync(cancellationToken);
-        return Joined();
+        return await JoinedAsync(turn, id, cancellationToken);
     }
 
     // A gathered send some of whose values changed before it went: it is not dropped. The unchanged lines go as queued. A changed one goes
@@ -144,7 +146,7 @@ internal sealed class PriceSendGathering(
         payload = payload with { PayloadHash = draft.PayloadHash, PayloadJson = draft.PayloadJson, Lines = draft.Lines };
         job.PayloadJson = JsonSerializer.Serialize(payload);
         job.PayloadHash = TextValues.Sha256Hex(job.PayloadJson);
-        Close(tenantId, waiting, [.. draft.Lines.Select(line => line.VariantId)], timeProvider.GetUtcNow());
+        Close(tenantId, waiting, [.. draft.Lines.Select(line => line.VariantId)], job.Id, timeProvider.GetUtcNow());
         await db.SaveChangesAsync(cancellationToken);
         return (payload, draft);
     }
@@ -218,7 +220,14 @@ internal sealed class PriceSendGathering(
     private Task<ServiceResult<PriceInventoryDraft>> BuildAsync(Guid tenantId, Guid connectionId, IReadOnlyCollection<Guid> variantIds, CancellationToken cancellationToken) =>
         composer().BuildAsync(tenantId, connectionId, new() { VariantIds = variantIds, Automatic = true }, cancellationToken);
 
-    private static JobExecutionResult Joined() => JobExecutionResult.SuccessWithNote(GatheredCode, GatheredSummary);
+    // The running dispatch ends here; its worker writes the result, this the send it joined.
+    private async Task<JobExecutionResult> JoinedAsync(Turn turn, Guid sendId, CancellationToken cancellationToken)
+    {
+        var (json, hash) = WithSend(await StockDispatchOrigin.Job(db, turn.TenantId, turn.JobId!.Value).Select(x => x.PayloadJson).SingleAsync(cancellationToken), sendId);
+        await db.IntegrationJobs.Where(x => x.TenantId == turn.TenantId && x.Id == turn.JobId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.PayloadJson, json).SetProperty(x => x.PayloadHash, hash), cancellationToken);
+        return JobExecutionResult.SuccessWithNote(GatheredCode, GatheredSummary);
+    }
 
     // The waiting dispatches of the store's price edits and increases of one kind (trigger), oldest first, locked until the transaction ends:
     // a worker leasing at that moment skips them, and one it already holds is skipped here. variantIds: only those variants'.
@@ -264,33 +273,44 @@ internal sealed class PriceSendGathering(
         catch (JsonException) { return null; }
     }
 
-    // The lines of the store's gathered sends that have not ended yet.
-    private async Task<IReadOnlyList<PriceInventoryPushLine>> LinesUnderWayAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
+    // The lines of the store's gathered sends that have not ended yet, the oldest send's first.
+    private async Task<IReadOnlyList<(Guid SendId, PriceInventoryPushLine Line)>> LinesUnderWayAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {
         var prefix = KeyPrefix(connectionId);
         var payloads = await db.IntegrationJobs.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.JobType == MarketplaceJobTypes.PriceInventorySync && x.JobDedupKey.StartsWith(prefix)
                 && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled))
-            .Select(x => x.PayloadJson).ToListAsync(cancellationToken);
-        return [.. payloads.SelectMany(PriceInventoryJobSupersession.LinesOf)];
+            .OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).Select(x => new { x.Id, x.PayloadJson }).ToListAsync(cancellationToken);
+        return [.. payloads.SelectMany(send => PriceInventoryJobSupersession.LinesOf(send.PayloadJson).Select(line => (send.Id, line)))];
     }
 
-    // İşlem Takibi: the gathered send a dispatch joined, by what the dispatch keeps: its variant and when it ended. It is the newest send
-    // carrying the variant that was there then and had not ended. Null: the send no longer carries it (a later change took its place), or it is deleted.
-    public static Task<IntegrationJob?> JoinedSendAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid variantId, DateTimeOffset endedAt, TimeSpan slack, CancellationToken cancellationToken)
+    // İşlem Takibi: the gathered send a dispatch joined, while it still carries the dispatch's variant. Null: a later change took the variant
+    // out of it, it is deleted, or the dispatch ended before the id was written down.
+    public static async Task<IntegrationJob?> JoinedSendAsync(AppDbContext db, Guid tenantId, Guid? sendId, Guid variantId, CancellationToken cancellationToken)
     {
-        var (prefix, variant, until, since) = (KeyPrefix(connectionId), variantId.ToString(), endedAt + slack, endedAt - slack);
-        return db.IntegrationJobs.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.JobType == MarketplaceJobTypes.PriceInventorySync && x.JobDedupKey.StartsWith(prefix)
-                && x.CreatedAt <= until && (x.CompletedAt == null || x.CompletedAt >= since) && x.PayloadJson.Contains(variant))
-            .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).FirstOrDefaultAsync(cancellationToken);
+        var send = sendId is null ? null : await db.IntegrationJobs.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == sendId && x.JobType == MarketplaceJobTypes.PriceInventorySync, cancellationToken);
+        return send is not null && JsonSerializer.Deserialize<PriceInventoryJobPayload>(send.PayloadJson)?.GatheredVariantIds?.Contains(variantId) == true ? send : null;
+    }
+
+    // The id goes into the dispatch's own payload, beside the variant and the change it names; its own next run reads only those two.
+    private static (string Json, string Hash) WithSend(string payloadJson, Guid sendId)
+    {
+        var payload = System.Text.Json.Nodes.JsonNode.Parse(payloadJson)!.AsObject();
+        payload[SendIdProperty] = sendId;
+        var json = payload.ToJsonString();
+        return (json, TextValues.Sha256Hex(json));
     }
 
     // The gathered dispatches end with the send that took their values, in its save. A variant the build left out keeps its own dispatch.
-    private void Close(Guid tenantId, IReadOnlyList<Waiting> waiting, IReadOnlyCollection<Guid> carried, DateTimeOffset now)
+    private void Close(Guid tenantId, IReadOnlyList<Waiting> waiting, IReadOnlyCollection<Guid> carried, Guid sendId, DateTimeOffset now)
     {
         var closed = waiting.Where(x => carried.Contains(x.VariantId)).ToList();
-        foreach (var dispatch in closed) JobStateMachine.Cancel(db, dispatch.Job, now, GatheredCode, GatheredSummary, JobEvent.None);
+        foreach (var dispatch in closed)
+        {
+            (dispatch.Job.PayloadJson, dispatch.Job.PayloadHash) = WithSend(dispatch.Job.PayloadJson, sendId);
+            JobStateMachine.Cancel(db, dispatch.Job, now, GatheredCode, GatheredSummary, JobEvent.None);
+        }
         JobStateMachine.PublishBulk(db, tenantId, now, JobStatus.Cancelled, closed.Count);
     }
 }

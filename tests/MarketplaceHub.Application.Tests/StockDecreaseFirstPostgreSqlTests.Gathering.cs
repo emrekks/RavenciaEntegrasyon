@@ -486,6 +486,49 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
         return prices;
     }
 
+    // İşlem Takibi: each dispatch knows the send it joined, the one that ran (SUCCEEDED), the ones it took along (CANCELLED) and one whose
+    // values already waited in it. A sale then takes the first variant out of the send: its dispatch says only that it joined one, and never
+    // shows the line of the older send that still names the variant, with the price before the edit.
+    [PostgreSqlFact]
+    public async Task ADispatchShowsTheSendItJoined_AndNoOlderOneOnceThatDroppedItsVariant()
+    {
+        var store = await SeedStoreAsync("PAZARAMA");
+        var offers = await EditPricesOfThreeAsync(store);
+        await RunDispatchesAsync(store, gather: true);
+        var first = Assert.Single(await SendsAsync(store));
+        Assert.Equal(JobCompletionKind.Retry, (await SubmitAsync(first)).Result.Kind);
+        await using (var db = database.CreateContext())
+            await db.IntegrationJobs.Where(x => x.Id == first.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.RetryScheduled));
+        var seen = (await DispatchesAsync(store, "price")).Select(x => x.Id).ToHashSet();
+        foreach (var offerId in offers.Keys.Where(x => x != store.Offer.Id).Append(store.Offer.Id)) await EditPriceAsync(store, offerId, offers[offerId] + 20m);
+        await RunDispatchesAsync(store, gather: true);
+        var second = Assert.Single(await SendsAsync(store), x => x.Id != first.Id);
+        var joined = (await DispatchesAsync(store, "price")).Where(x => !seen.Contains(x.Id)).ToList();
+        Assert.Equal(3, joined.Count);
+        foreach (var dispatch in joined) Assert.Equal((second.Id, (string?)JobChangeOutcomes.Running), await ShownAsync(dispatch));
+
+        // The values already wait in the second send: the same dispatch run again joins it too.
+        var again = joined.Single(x => x.Status == JobStatus.Succeeded);
+        await using (var db = database.CreateContext())
+            await db.IntegrationJobs.Where(x => x.Id == again.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.PayloadJson, x => x.PayloadJson.Replace(second.Id.ToString(), first.Id.ToString())));
+        await RunDispatchAsync(again, gather: true);
+        Assert.Equal((second.Id, (string?)JobChangeOutcomes.Running), await ShownAsync(again));
+
+        await SellAsync(store, 1m);
+        await SubmitAsync(second);
+        Assert.DoesNotContain(Payload((await SendsAsync(store)).Single(x => x.Id == second.Id).PayloadJson).Lines, line => line.VariantId == store.Variant.Id);
+        Assert.Equal((null, (string?)JobChangeOutcomes.JoinedGatheredSend), await ShownAsync(joined.Single(x => x.CorrelationId == $"stock:{store.Variant.Id:N}")));
+
+        // The send a dispatch's detail shows, and what it says without a line.
+        async Task<(Guid?, string?)> ShownAsync(IntegrationJob dispatch)
+        {
+            await using var db = database.CreateContext();
+            await db.IntegrationJobs.Where(x => x.Id == dispatch.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastErrorCode, PriceSendGathering.GatheredCode).SetProperty(x => x.CompletedAt, x => x.CompletedAt ?? DateTimeOffset.UtcNow));
+            var summary = (await new JobChangesService(db, new PriceStockSendLogService(db), null!, TimeProvider.System).SummaryAsync(store.Tenant.Id, dispatch.Id, CancellationToken.None)).Value!;
+            return (summary.SpawnedJobs.Select(x => (Guid?)x.Id).SingleOrDefault(), summary.Outcome);
+        }
+    }
+
     // The store's price dispatches as the queue would run them: one after the other, a closed one never.
     private async Task RunDispatchesAsync(Store store, bool gather)
     {
