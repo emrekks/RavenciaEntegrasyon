@@ -640,12 +640,13 @@ satırı yazıp konteynerleri yeniden oluşturun (yeniden deploy ya da `docker c
 Doğrulama: `sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=worker | head -n 1) printenv MarketplaceSync__WriteGates__ChangeEnqueue__UseWritePermission`;
 etkin değerlerin hepsi açılışta api ve worker günlüğünde tek satırdadır: `/prod-logs logs worker --since 30m --grep "Write gates bound"`.
 
-## Pazarama toplu fiyat gönderimi
+## Toplu fiyat gönderimi
 
-Anahtar `MarketplaceSync:StockPush:GatherPazaramaPriceSends` (`PriceSendGathering.cs`), compose değişkeni `MARKETPLACEHUB_GATHER_PAZARAMA_PRICE_SENDS`, varsayılan `false`; yalnız `true`
-açar. Worker her gönderim hazırlığında okur. Açmak ya da kapatmak: `deploy/secrets/production.env` satırı ve konteynerlerin yeniden oluşturulması (yeniden deploy ya da `docker compose up -d`). Kapatınca
-kuyrukta bekleyen toplu gönderimler yine tek istek olarak gider, yenisi açılmaz. Ne yaptığı: ISLEYIS-KILAVUZU 4. bölüm, "Pazarama toplu fiyat gönderimi".
-Ölçmek: her toplu gönderim worker günlüğüne tek satır yazar (satır, istek, bölme, kendi gönderimine kalan, reddedilen, süre): `/prod-logs logs worker --since 2h --grep PAZARAMA_GATHERED_SEND`.
+Pazarama'nın anahtarı `MarketplaceSync:StockPush:GatherPazaramaPriceSends` (`PriceSendGathering.cs`), compose değişkeni `MARKETPLACEHUB_GATHER_PAZARAMA_PRICE_SENDS`, varsayılan `false`; yalnız `true`
+açar. Öteki pazaryerleri `MarketplaceSync:StockPush:GatherPriceSendsOf`, compose değişkeni `MARKETPLACEHUB_GATHER_PRICE_SENDS_OF`: virgülle ayrılmış pazaryeri kodları
+(`TRENDYOL,HEPSIBURADA,N11,SHOPIFY`), varsayılan boş; yazılmayan pazaryeri tek tek gönderir. Worker her gönderim hazırlığında okur. Açmak ya da kapatmak: `deploy/secrets/production.env` satırı ve konteynerlerin yeniden oluşturulması (yeniden deploy ya da `docker compose up -d`). Kapatınca
+kuyrukta bekleyen toplu gönderimler yine tek istek olarak gider, yenisi açılmaz. Ne yaptığı: ISLEYIS-KILAVUZU 4. bölüm, "Toplu fiyat gönderimi".
+Ölçmek (Pazarama): her toplu gönderim worker günlüğüne tek satır yazar (satır, istek, bölme, kendi gönderimine kalan, reddedilen, süre): `/prod-logs logs worker --since 2h --grep PAZARAMA_GATHERED_SEND`.
 Satır istekler gidince yazılır; Pazarama'nın sonradan bildirdiği satır retleri İşlem Takibi'ndedir.
 
 ## İkinci worker

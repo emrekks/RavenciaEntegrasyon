@@ -875,12 +875,17 @@ Hareketleri (3.14).
   başlamamış bir işte bekliyorsa yeni iş eklenmez, o iş düşüşün sırasına alınır; sahibin **Gönder** ile ya da satışa açarken başlattığı
   gönderim de, o varyantın stoğunu taşıyorsa; yalnız fiyatı seçilmiş bir gönderim sırasında kalır
   (`StockDecreaseFirst.cs` › `RaiseSameValuesAsync`). Ayrıntı ve şerit sırası 6. bölümde.
-- **Pazarama toplu fiyat gönderimi** (ayarla açılır, varsayılanı kapalı; `PriceSendGathering.cs` › `DispatchAsync`): Pazarama fiyat ve stok isteklerini 12,5 saniyede
-  bir alır. Ayar açıkken sırası gelen fiyat değişikliği ya da stok artışı, aynı mağazada bekleyen aynı tür değişiklikleri kendi isteğine toplar (kendisiyle birlikte en
-  çok 500 iş). Satış ve diğer stok düşüşleri toplanmaz; düşüşü bekleyen ya da yolda olan varyantın fiyat değişikliği de dışarıda kalır. Hangi satırın hangi değerle
+- **Toplu fiyat gönderimi** (pazaryeri başına ayarla açılır, varsayılanı kapalı; `PriceSendGathering.cs` › `DispatchAsync`): her varyantın fiyat değişikliği ayrı bir
+  istektir; 1.600 varyantlık bir toplu değişiklik altı pazaryerinde yaklaşık 9.000 istek eder. Ayar açıkken sırası gelen fiyat değişikliği ya da stok artışı, aynı mağazada
+  bekleyen aynı tür değişiklikleri kendi isteğine toplar: kendisiyle birlikte Trendyol, Hepsiburada, N11 ve Pazarama'da en çok 500, Shopify'da en çok 25 iş
+  (`PlatformProfile.cs` › `PriceSendGatherLimit`; Shopify satırları tek tek yazdığı ve mağazanın satış düşüşü bu sırada beklediği için azdır). PTT AVM toplamaz: onun isteği
+  modelin değişen öteki varyantlarını zaten taşır. Aynı pazaryeri koduna bağlı iki varyant aynı isteğe girmez, kendi gönderimiyle gider. Satış ve diğer stok düşüşleri toplanmaz; düşüşü bekleyen ya da yolda olan varyantın fiyat değişikliği de dışarıda kalır. Hangi satırın hangi değerle
   gideceği tek tek gönderimdekiyle aynıdır. Toplanan işler İşlem Takibi'nde "Toplu gönderime katıldı" açıklamasıyla kapanır.
   İstek gitmeden değişen satır yüzünden toplu gönderim düşmez: yeni fiyat değişikliği güncel değeriyle aynı istekte gider; stoğu düşen ya da sipariş okumasını bekleyen
   satır kendi gönderimine bırakılır (`PriceSendGathering.cs` › `RefreshAsync`).
+  Trendyol, Hepsiburada, N11 ya da Shopify toplu isteği satır göstermeden bütünüyle reddederse hiçbir satır reddedilmiş ya da gönderilmiş yazılmaz, sorun kaydı açılmaz;
+  her satır kendi gönderimiyle yeniden gider, gerçekten bozuk satır reddini orada alır (`PriceSendGathering.cs` › `RefusedOverItsLines`). Yarıda kesilen Shopify gönderiminin
+  ulaşmadığı ve başarısız dönen Hepsiburada yüklemesinin adını vermediği satırlar da kendi gönderimine kalır. Oturum ya da yetki reddi satırlarla ilgili değildir, bölünmez.
   Pazarama toplu isteği bütünüyle reddederse istek ikiye bölünerek yeniden gönderilir, sağlam satırlar gider, yalnız tek başına da
   reddedilen satır ret ve sorun kaydı alır. Bölme sınırına takılan satır reddedilmiş yazılmaz, kendi gönderimiyle yeniden gider (`PriceSendGathering.cs` › `LeaveToOwnSendsAsync`).
   Pazarama birden çok satırlık fiyat ya da stok listesinden hiçbir satırı almadıysa ret satırların değil isteğin sayılır: tek başına kalan satırlar da reddedilmiş ya da gönderilmiş
