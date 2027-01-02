@@ -50,9 +50,13 @@ export function rowPriceChange(row: Pick<StockResendRow, 'state' | 'salePrice' |
   return row.state === 'SEND' ? pair(row.salePrice, row.marketSalePrice) : none
 }
 
+// One formatter each, not one a row: the window goes over thousands of rows at every tick.
+const lira = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' })
+const readAt = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+
 /** A price as the window shows it: "1.250,00 ₺", or "—" when none goes or none is known. */
 export function priceText(value: number | null | undefined): string {
-  return value == null ? '—' : value.toLocaleString('tr-TR', { style: 'currency', currency: 'TRY' })
+  return value == null ? '—' : lira.format(value)
 }
 export const stockText = (value: number | null | undefined) => value == null ? '—' : `${count(value)} adet`
 
@@ -66,7 +70,7 @@ export function pairStateText(change: PairChange, format: (value: number) => str
 
 /** The date under a "Pazaryerinde Şu An" value: "18.12.2026 00:23". */
 export function knownAtText(at: string | null | undefined): string {
-  return at ? new Date(at).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
+  return at ? readAt.format(new Date(at)) : ''
 }
 
 const sourceNames: Record<string, string> = { SEND: 'Pazaryerinin onayladığı son gönderim', READ: 'Gece okuması', COMPARISON: 'Pazaryeri Karşılaştırması' }
@@ -103,6 +107,7 @@ export function rowVerdict(row: StockResendRow, pairs: { stock: boolean; price: 
 
 const verdictOrder: Record<RowVerdictKind, number> = { changed: 0, unknown: 1, same: 2, off: 3 }
 
+const bySku = new Intl.Collator('tr', { numeric: true })
 /** The rows of one marketplace: all, only those that change, and/or only those whose panel stock (after safety stock) is 0.
  *  Order: changing rows, unknown ones, same ones, the ones that do not go; by SKU inside each group. */
 export function stockResendRows(connection: StockResendConnection, filter: { changesOnly?: boolean; zeroOnly?: boolean } = {}): StockResendRow[] {
@@ -110,7 +115,7 @@ export function stockResendRows(connection: StockResendConnection, filter: { cha
   return connection.variants
     .filter(row => (!filter.zeroOnly || row.available === 0) && (!filter.changesOnly || rowChanges(row, pairs)))
     .map(row => ({ row, rank: verdictOrder[rowVerdict(row, pairs).kind] }))
-    .sort((a, b) => a.rank - b.rank || a.row.sku.localeCompare(b.row.sku, 'tr', { numeric: true }))
+    .sort((a, b) => a.rank - b.rank || bySku.compare(a.row.sku, b.row.sku))
     .map(item => item.row)
 }
 

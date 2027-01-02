@@ -12,8 +12,8 @@ export const blockOf = (element: Element | null) => { const at = element?.closes
 
 const same = (left: ReadonlySet<number>, right: ReadonlySet<number>) => left.size === right.size && [...left].every(item => right.has(item))
 
-/** `layout`: changes when the blocks do (another product list, other rows). Without IntersectionObserver (tests) every block is drawn. */
-export function useNearBlocks(list: RefObject<HTMLElement | null>, long: boolean, layout: unknown) {
+/** `layout`: changes when the blocks do (another product list, other rows); `content`: when what a row shows may have (not while scrolling). Without IntersectionObserver (tests) every block is drawn. */
+export function useNearBlocks(list: RefObject<HTMLElement | null>, long: boolean, layout: unknown, content: unknown) {
   const windowed = long && canWatch()
   const [near, setNear] = useState<ReadonlySet<number>>(() => new Set([0]))
   const [focused, setFocused] = useState<number | null>(null)
@@ -22,7 +22,7 @@ export function useNearBlocks(list: RefObject<HTMLElement | null>, long: boolean
   useLayoutEffect(() => {
     const height = windowed ? list.current?.querySelector('.rr-pc-row')?.getBoundingClientRect().height : 0
     if (height && Math.abs(height - rowHeight) > 0.01) setRowHeight(height)
-  })
+  }, [list, windowed, content, rowHeight])
   useLayoutEffect(() => {
     const element = list.current
     if (!windowed || !element || !rowHeight) return undefined

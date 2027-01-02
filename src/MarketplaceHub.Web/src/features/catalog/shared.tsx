@@ -133,9 +133,15 @@ export function ImageLightboxModal({ image, onClose }: { image: LightboxImage; o
   return <RrImagePreview title={image.title} crumb={lightboxCodes(image) || undefined} sources={[image.url]} onClose={onClose} />
 }
 export type ParsedVariantOption = { name: string; value: string }
+// A catalogue has a handful of option names and asks about each of them for every variant: each is worked out once.
+const normalizedOptionNames = new Map<string, string>()
 export function normalizeVariantOptionName(name: string) {
+  const known = normalizedOptionNames.get(name)
+  if (known !== undefined) return known
   // "Size" upper-cased in Turkish is "SİZE": the dot goes, so an English name is known too.
-  return name.replace(/[\s_-]+/g, '').toLocaleUpperCase('tr-TR').replaceAll('İ', 'I')
+  const normalized = name.replace(/[\s_-]+/g, '').toLocaleUpperCase('tr-TR').replaceAll('İ', 'I')
+  normalizedOptionNames.set(name, normalized)
+  return normalized
 }
 export function isWebColorOptionName(name: string) {
   return ['WEBCOLOR', 'WEBCOLOUR', 'WEBRENK'].includes(normalizeVariantOptionName(name))

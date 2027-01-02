@@ -107,7 +107,7 @@ export function QuickEditCards<T>({ rows, sizes, cells, idOf, labelOf, barcodeOf
   const root = useRef<HTMLDivElement>(null)
   const [measured, setMeasured] = useState<Measured>({ values: [], name: 0, title: 0 })
   const plan = useMemo(() => cardsOf(rows, sizes, cells), [rows, sizes, cells])
-  const near = useNearBlocks(list, plan.count > drawnWholeUpTo, plan)
+  const near = useNearBlocks(list, plan.count > drawnWholeUpTo, plan, renderCell)
   useLayoutEffect(() => {
     if (!root.current) return
     const phone = onPhoneScreen()
