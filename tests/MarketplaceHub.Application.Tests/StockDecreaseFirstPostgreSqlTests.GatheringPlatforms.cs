@@ -115,6 +115,18 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
         Assert.Empty(await DispatchesAsync(store, "superseded"));
     }
 
+    // The same when the answer refuses one line and leaves the others: not every line was refused, and the job does not say so.
+    [PostgreSqlFact]
+    public async Task AnUploadFailedAfterTheWritesClosed_SaysThatAPartWasNotApplied()
+    {
+        var (store, _, send) = await GatheredAsync("HEPSIBURADA");
+
+        var result = await AnswerAsync(send, Takes, line => line.OfferId == store.Offer.Id ? Line("HEPSIBURADA", line, false) : null, unlistedUnconfirmed: true, beforeAnswer: () => CloseWritesAsync(store));
+
+        Assert.Equal("PRICE_INVENTORY_PARTIAL_FAILURE", result.ErrorCode);
+        Assert.Empty(await DispatchesAsync(store, "superseded"));
+    }
+
     // A closed write switch is no line's fault, also where the adapter names it a Validation error.
     [PostgreSqlFact]
     public async Task AGatheredSendMeetingAClosedSwitch_IsNotSplit()

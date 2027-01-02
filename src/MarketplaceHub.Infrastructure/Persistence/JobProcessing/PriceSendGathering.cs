@@ -27,7 +27,7 @@ internal sealed class PriceSendGathering(
     public const string GatheredSummary = "Toplu gönderime katıldı; fiyatı ve stoğu aynı mağazanın bekleyen değişiklikleriyle tek istekte gidiyor.";
     public const string LeftToOwnSendCode = "PRICE_SEND_LEFT_TO_OWN_SEND";
     internal const int MaximumJobs = 500;
-    internal const string LeftToOwnSendNote = "Toplu istekte gitmedi; fiyatı ve stoğu kendi gönderimiyle yeniden gidecek.";
+    internal const string LeftToOwnSendNote = "Toplu istekte gitmedi; fiyatı ve stoğu sonraki gönderimde yeniden gidecek.";
 
     public static bool Enabled(IConfiguration configuration, string platformCode)
     {
@@ -182,7 +182,7 @@ internal sealed class PriceSendGathering(
         if (payload.GatheredVariantIds is null) return false;
         left.Add(line.VariantId);
         if (notReached) SettleLeft(sendLog, line);
-        else sendLog.Settle(line, PriceStockSendResults.Failed, "PRICE_INVENTORY_UPLOAD_FAILED", "Toplu yükleme başarısız döndü ve bu satırın sonucunu vermedi; fiyatı ve stoğu kendi gönderimiyle yeniden gidecek.");
+        else sendLog.Settle(line, PriceStockSendResults.Failed, "PRICE_INVENTORY_UPLOAD_FAILED", "Toplu yükleme başarısız döndü ve bu satırın sonucunu vermedi; fiyatı ve stoğu sonraki gönderimde yeniden gidecek.");
         return true;
     }
 

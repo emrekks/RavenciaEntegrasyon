@@ -702,7 +702,7 @@ internal sealed partial class PriceStockService
                     $"Pazar yeri fiyat-stok satırı reddedildi: {line.Barcode}{(found.Remote.Status is { Length: > 0 } reason && !string.Equals(reason, "FAIL", StringComparison.OrdinalIgnoreCase) ? " — " + reason : "")}.", cancellationToken);
             }
         }
-        // None queued (the store's sends were closed meanwhile): they wait for the next send, as a single send's would.
+        // None queued (the store's sends were closed meanwhile): they wait for the next send.
         if (await Gathering(tenantId, cancellationToken).LeaveToOwnSendsAsync(tenantId, connectionId, sync.Job.Id, left, cancellationToken) == 0) (notSent, left) = (notSent + left.Count, []);
         return await SettlePolledAnswer(sync, success, failed, superseded, uncertain, notSent, left.Count, stockOnly, priceWritten, movedMarks, confirmedOffers, unknownCodes, confirmedCodes, succeededVariants, stockThrough, cancellationToken);
 
@@ -742,7 +742,7 @@ internal sealed partial class PriceStockService
         var result = uncertain > 0 ? UncertainLinesResult(uncertain, failed, payload.ExternalOperationId)
             : PriceSendGathering.LeftNote(success, left, failed, notSent, payload.ExternalOperationId) is { } leftNote ? leftNote
             : failed == 0 ? NotSentNote(notSent) ?? SupersededNote(superseded) ?? JobExecutionResult.Success()
-            : success == 0 && priceWritten == 0 ? RefusedBatchResult(failed, stockOnly, payload.ExternalOperationId)
+            : success == 0 && priceWritten == 0 && (notSent == 0 || payload.GatheredVariantIds is null) ? RefusedBatchResult(failed, stockOnly, payload.ExternalOperationId)
             : JobExecutionResult.ManualReview("PRICE_INVENTORY_PARTIAL_FAILURE", "Pazaryeri fiyat-stok gönderiminin bir kısmı uygulanmadı.", payload.ExternalOperationId);
         return PttAvmReadFallbackNote(CombinePttAvmPartialOutcome(result, partialOutcome), payload.PttAvmReadFallbacks);
     }
