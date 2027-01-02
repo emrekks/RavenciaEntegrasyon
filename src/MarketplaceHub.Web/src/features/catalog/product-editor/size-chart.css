@@ -6,7 +6,7 @@
 .app-shell.stitch-shell main .product-step-grid .size-chart-trigger button.size-chart-button:disabled { cursor: not-allowed; }
 
 .size-chart-modal { width: min(720px, calc(100vw - 32px)); }
-.size-chart-modal .rv-modal-body { display: grid; align-content: start; gap: 14px; }
+.size-chart-modal .rv-modal-body { display: grid; grid-auto-rows: max-content; align-content: start; gap: 14px; }
 .rv-modal.size-chart-modal > header { align-items: flex-start; padding-block: 14px; }
 /* The window lives on the body, outside the page's modal styles: the standard shell is drawn here (title 18/600,
    description 13 px muted, a 32 px close at the top right). */

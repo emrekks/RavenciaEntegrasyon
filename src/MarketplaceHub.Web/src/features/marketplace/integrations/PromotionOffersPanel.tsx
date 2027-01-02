@@ -1,5 +1,5 @@
 import type { ApiAnswer } from '../../../shared/api/api-answer'
-import { Fragment, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import { Fragment, useMemo, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi } from '../../../shared/api'
 import { Busy, ErrorBox, TitleHint, useConfirmDialog } from '../../../shared/components'
@@ -210,7 +210,7 @@ export function PromotionOffersPanel({ connectionId, kind }: { connectionId: str
           }
         </small>
       </div>
-      <button type="button" className="secondary commission-period-delete is-danger-outline" disabled={remove.isPending} onClick={() => void askDelete()}>Sil</button>
+      <div className="commission-period-actions"><button type="button" className="secondary commission-period-delete is-danger-outline" disabled={remove.isPending} onClick={() => void askDelete()}>Sil</button></div>
     </div>}
     {summary && detail.isLoading && <Busy />}
     {detail.isError && <ErrorBox error={detail.error} onRetry={() => void detail.refetch()} />}
@@ -221,12 +221,13 @@ export function PromotionOffersPanel({ connectionId, kind }: { connectionId: str
   </section>
 }
 
-// A product's rows by model and colour (a row without a model code alone), in the order they come.
-export function groupOffers<T extends { modelCode: string | null; color: string | null }>(rows: T[], keyOf: (row: T) => string): Array<[string, T[]]> {
+// A product's rows by model and colour (a row without a model code alone), in the order they come. A flash offer covers a whole
+// colour: where the panel does not know its colour its barcodes stand for it, so two unknown colours do not become one.
+export function groupOffers<T extends { modelCode: string | null; color: string | null; barcodes?: string[] }>(rows: T[], keyOf: (row: T) => string): Array<[string, T[]]> {
   const groups = new Map<string, T[]>()
   for (const row of rows) {
     const model = row.modelCode?.trim()
-    const key = model ? `${model}|${row.color?.trim() ?? ''}` : keyOf(row)
+    const key = model ? `${model}|${row.color?.trim() || (row.barcodes ?? '')}` : keyOf(row)
     groups.set(key, [...(groups.get(key) ?? []), row])
   }
   return [...groups]
@@ -441,10 +442,15 @@ function OfferTable({ heads, children }: { heads: ReactNode; children: ReactNode
 
 function Pager({ listing }: { listing: Listing }) {
   if (listing.pageCount <= 1) return null
+  // The next page starts at its head, as the commission tariff's: the button is at the foot of the one before.
+  const turn = (step: number) => (event: MouseEvent<HTMLElement>) => {
+    listing.onPage(listing.page + step)
+    event.currentTarget.closest('.commission-rows')?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
+  }
   return <div className="commission-pager">
-    <button type="button" className="secondary" disabled={listing.page === 0} onClick={() => listing.onPage(listing.page - 1)}>Önceki</button>
+    <button type="button" className="secondary" disabled={listing.page === 0} onClick={turn(-1)}>Önceki</button>
     <span>Sayfa {listing.page + 1} / {listing.pageCount}</span>
-    <button type="button" className="secondary" disabled={listing.page + 1 >= listing.pageCount} onClick={() => listing.onPage(listing.page + 1)}>Sonraki</button>
+    <button type="button" className="secondary" disabled={listing.page + 1 >= listing.pageCount} onClick={turn(1)}>Sonraki</button>
   </div>
 }
 
@@ -507,25 +513,29 @@ function PlusTable({ rows }: { rows: PlusOffer[] }) {
 
 // Trendyol's names of the three advantage labels, one star to three.
 export const starNames: Record<number, string> = { 1: 'Avantajlı Ürün', 2: 'Çok Avantajlı Ürün', 3: 'Süper Avantajlı Ürün' }
-export const starText = (stars: number) => stars === 0 ? 'Etiket yok' : `${'★'.repeat(stars)} ${starNames[stars]}`
+// The label a product has now; -1 where the file gives no price of it (the server says 0 stars then, which is not "no label").
+export const starsNow = (row: AdvantageOffer) => row.now ? row.currentStars : -1
+const starName = (stars: number) => starNames[stars] ?? (stars ? 'Etiket bilinmiyor' : 'Etiket yok')
+export const starText = (stars: number) => stars > 0 ? `${'★'.repeat(stars)} ${starName(stars)}` : starName(stars)
 const advantageColumns: Array<[string, string]> = [1, 2, 3].map(star => [String(star), starNames[star]])
 export const advantagePrices = (row: AdvantageOffer, column: string) => row.stars.filter(item => String(item.star) === column).map(item => item.price)
 
 function AdvantageTable({ rows }: { rows: AdvantageOffer[] }) {
   const sorted = useMemo(() => byModel(rows, row => row.size), [rows])
   const listing = useGroupedListing(sorted, advantagePrices, byBarcode)
-  const unstarred = listing.shown.filter(row => row.currentStars === 0).length
+  const countOf = (keep: (stars: number) => boolean) => listing.shown.filter(row => keep(starsNow(row))).length.toLocaleString('tr-TR')
+  const unknown = countOf(stars => stars < 0)
   const stars = (values: number[]) => {
     const distinct = [...new Set(values)].sort()
-    return <small className={`promotion-stars is-${Math.max(...distinct)}`}>{distinct.length === 1 ? starText(distinct[0]) : distinct.map(star => starNames[star] ?? 'Etiket yok').join(' – ')}</small>
+    return <small className={`promotion-stars is-${Math.max(0, ...distinct)}`}>{distinct.length === 1 ? starText(distinct[0]) : distinct.map(starName).join(' – ')}</small>
   }
   const phone = useMediaQuery(phoneQuery)
   return <div className="commission-rows">
     <ListingHead listing={listing} rows={rows} columns={advantageColumns} phone={phone}
-      summary={`${listing.shown.length.toLocaleString('tr-TR')} ürün, şu an ${(listing.shown.length - unstarred).toLocaleString('tr-TR')} ürün etiketli, ${unstarred.toLocaleString('tr-TR')} ürün etiketsiz`} />
+      summary={`${listing.shown.length.toLocaleString('tr-TR')} ürün, şu an ${countOf(stars => stars > 0)} ürün etiketli, ${countOf(stars => stars === 0)} ürün etiketsiz${unknown === '0' ? '' : `, ${unknown} ürünün etiketi bilinmiyor`}`} />
     {/* On a phone the label a product has now is its card's Şu An tag (the table marks it as the picked card). */}
     {phone ? <OfferCards groups={listing.groups} label={sizeLabel} now={row => row.now} stocks={group => group.map(row => row.stock)}
-      nowNote={group => stars(group.map(row => row.currentStars))}
+      nowNote={group => stars(group.map(starsNow))}
       cards={row => [1, 2, 3].map(star => {
         const offer = row.stars.find(item => item.star === star)
         return offer ? <PriceCard key={star} price={offer.price} heading={starNames[star]} label={offer.min !== null ? `${money(offer.min)} – ${money(offer.max)}` : `En fazla ${money(offer.max)}`} current={row.currentStars === star} /> : null
@@ -538,14 +548,14 @@ function AdvantageTable({ rows }: { rows: AdvantageOffer[] }) {
       {[1, 2, 3].map(star => <th scope="col" key={star}>{starNames[star]}</th>)}
     </>}><GroupedRows groups={listing.groups} label={sizeLabel} cells={row => <>
         {stockCell([row.stock])}
-        {priceCell([row.now?.price], stars([row.currentStars]))}
+        {priceCell([row.now?.price], stars([starsNow(row)]))}
         {[1, 2, 3].map(star => {
           const offer = row.stars.find(item => item.star === star)
           return <td key={star}>{offer ? <PriceCard price={offer.price} label={offer.min !== null ? `${money(offer.min)} – ${money(offer.max)}` : `En fazla ${money(offer.max)}`} highlight={row.currentStars === star} /> : none}</td>
         })}
       </>} groupCells={group => <>
         {stockCell(group.map(row => row.stock))}
-        {priceCell(group.map(row => row.now?.price), stars(group.map(row => row.currentStars)))}
+        {priceCell(group.map(row => row.now?.price), stars(group.map(starsNow)))}
         {[1, 2, 3].map(star => {
           const offers = group.flatMap(row => row.stars.filter(item => item.star === star))
           return <td key={star}>{offers.length ? <RangeCard prices={offers.map(item => item.price)} label={`En fazla ${priceRange(offers.map(item => item.max))}`} /> : none}</td>

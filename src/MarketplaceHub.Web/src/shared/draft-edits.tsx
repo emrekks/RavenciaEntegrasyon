@@ -82,7 +82,7 @@ export function DraftConfirm({ title, lines = [], warnings = [], note, cancelLab
   useEffect(() => {
     if (!enter) return
     const press = (event: KeyboardEvent) => {
-      if (event.key !== 'Enter' || event.defaultPrevented || event.isComposing) return
+      if (event.key !== 'Enter' || event.repeat || event.defaultPrevented || event.isComposing) return
       if (!(event.ctrlKey || event.metaKey) && event.target instanceof HTMLButtonElement) return
       event.preventDefault(); confirmRef.current()
     }

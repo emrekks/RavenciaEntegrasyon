@@ -146,6 +146,9 @@ _Son doğrulama: 9 Aralık 2026._
   `RrImagePreview`). Başlık, boyut (sm/md/lg/xl/img), Escape ile kapanma, odak, sayfa kaydırma kilidi ve onay penceresi rolü
   (`alertdialog`) hepsinde aynıdır. 9 Aralık 2026'da 46 dosyada 79 `RrModal` kullanımı var (kullanıcı yönetimi, Fiyat Hesapla,
   Hesaplama Kalemleri, bağlantı onayları, ürün düzenleyici onayları, Desi Hesapla, yedek içe aktarma pencereleri …).
+- Pencereyi açan dokunuşun devamı pencereye sayılmaz: açılıştan sonraki yarım saniyede aynı yere gelen ikinci dokunuş (onay penceresinde
+  her yere gelen), Enter ve Boşluk yok sayılır; basılı tutulan tuş hiçbir zaman düğmeye basmaz. Ekran okuyucunun basışı hemen geçer
+  (`dialog-surface.tsx` › `usePressGuard`).
 - Hâlâ elle yazılmış pencere taşıyan 17 dosya vardır, çoğu ürün düzenleyici ve yayın pencereleri (Platformlarda Güncelle,
   Pazaryeri Kodları, Varyant Görselleri, Toplu Yayın, yayın işi), eşleştirme pencereleri (Kategori Eşleme, eksik değer
   eşleme, Kategori Özellikleri, değer editörleri), fatura önizlemesi ve Faturalar, Entegrasyonlar ve İşlem Takibi sayfaları

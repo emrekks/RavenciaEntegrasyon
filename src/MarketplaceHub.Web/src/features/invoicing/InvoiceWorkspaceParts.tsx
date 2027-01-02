@@ -61,10 +61,12 @@ export function InvoiceProductSummary({ item }: { item: InvoiceWorkspace }) {
     }
   }, [open, item.lines])
 
+  // A line cancelled whole stays in the list below with quantity 0; it is neither counted as a piece nor as a product.
+  const ordered = (item.lines ?? []).filter(line => line.quantity > 0)
   return <>
     {/* The product list opens on a click (not on hover) and closes on the next click, outside or with Escape. */}
     <button ref={triggerRef} type="button" className="invoice-reference-product-summary" aria-expanded={open} aria-controls={tooltipId} onClick={event => { event.stopPropagation(); setOpen(value => !value) }}>
-      <small>{item.productCount} adet, {item.lines?.length ?? 1} çeşit</small><UiIcon name="chevronDown" size={12} />
+      <small>{ordered.reduce((sum, line) => sum + line.quantity, 0)} adet, {ordered.length} çeşit</small><UiIcon name="chevronDown" size={12} />
     </button>
     {open && createPortal(<div ref={tooltipRef} className="invoice-reference-product-tooltip invoice-reference-product-tooltip-portal" id={tooltipId} role="dialog" aria-label="Paketteki ürünler" style={{ left: position.left, top: position.top }}>
       {item.lines?.length ? item.lines.map((line, index) => <article key={`${line.sku}-${index}`} className={line.quantity <= 0 && (line.cancelledQuantity ?? 0) > 0 ? 'invoice-line-cancelled' : undefined}>{line.imageUrl || (index === 0 ? item.primaryImageUrl : null) ? <InvoiceLineThumb url={(line.imageUrl || item.primaryImageUrl)!} frameWidth={40} height={60} /> : <span className="invoice-reference-product-image-placeholder"><UiIcon name="image" size={18} /></span>}<span><strong>{line.description || line.sku || 'Ürün'}</strong><small>{cancelledLineText(line) ?? `${line.quantity} adet, Birim ${formatMoney(line.unitPrice, item.currency)}`}</small>{returnedLineText(line) && <small className="invoice-line-returned">{returnedLineText(line)}</small>}<small>Stok Kodu: {line.sku || '—'}, Barkod: {line.barcode || '—'}</small></span></article>) : <p>Sipariş ürün ayrıntısı bu kayıtta bulunmuyor.</p>}

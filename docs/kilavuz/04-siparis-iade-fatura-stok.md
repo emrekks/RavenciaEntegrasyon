@@ -909,7 +909,8 @@ _Son doğrulama: 9 Aralık 2026._
 
 - Desteklenen: Trendyol, Hepsiburada, N11, Pazarama. **PttAVM ve Shopify için soru okuyucusu yok** (`QuestionsPage.tsx` › `questionConnections`).
 - Görünümler: "Ürün Soruları"; "Sipariş Soruları" (yalnız Hepsiburada ve Pazarama); "Hazır Cevaplar". Filtreler: Cevap
-  Bekleyenler, Cevaplananlar, Süresi Dolanlar, Diğer Durumlar, Tümü; mağaza ve sıralama seçimi.
+  Bekleyenler, Cevaplananlar, Süresi Dolanlar, Diğer Durumlar, Tümü; mağaza ve sıralama seçimi. Seçili liste boşken başka listede
+  soru varsa "Soru Bulunamadı" ve listenin adı yazar; "Henüz Soru Yok" yalnız hiç soru yokken.
 - Pazaryeri sayfa sayısını bildirmezse dolu sayfadan sonra sıradaki okunur; 100 dolu sayfadan sonra o liste durur, iş nedenini
   yazarak incelemeye düşer ve sonraki çalışma öteki listeyle sürer (`MarketplaceQuestionLiveCursorPolicy.cs` › `Capped`).
 - Trendyol süresi dolan soruyu panelin okuduğu listelerde göstermez. Cevap bekleyen (ya da cevabı reddedilmiş) bir Trendyol sorusu 6 saattir

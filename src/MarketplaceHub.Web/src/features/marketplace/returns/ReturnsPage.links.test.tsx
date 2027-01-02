@@ -4,7 +4,7 @@ import { MemoryRouter, useLocation, useNavigate } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { byText, cleanup, click, render, settleWhileBusy } from '../../../test/render'
 
-const server = vi.hoisted(() => ({ paths: [] as string[], total: 41 }))
+const server = vi.hoisted(() => ({ paths: [] as string[], total: 41, listFails: false }))
 const claim = (id: string) => ({
   id, externalClaimId: `CL-${id}`, orderNumber: `#${id}`, status: 'ACTION_REQUIRED', rawStatus: 'WaitingInAction', reasonText: 'Beden küçük', reasonCode: null, actionDueAt: null, version: 1,
   customerName: `Alıcı ${id}`, orderedAt: '2026-10-10T08:00:00Z', orderAmount: 100, currency: 'TRY', cargoProviderName: 'Aras Kargo', cargoTrackingNumber: null, primaryImageUrl: null,
@@ -16,6 +16,7 @@ vi.mock('../../../shared/api', async importOriginal => {
     server.paths.push(path)
     if (path.startsWith('/returns/summary')) return { tabCounts: {}, platforms: [], cargoProviders: ['Aras Kargo'], reasons: [], invoiceStatuses: [], unfilteredCount: server.total, metrics: null }
     if (path.startsWith('/returns?')) {
+      if (server.listFails) throw new Error('Sunucu yanıt vermedi')
       const params = new URLSearchParams(path.split('?')[1])
       const page = Number(params.get('page') ?? 1); const limit = Number(params.get('limit'))
       return { items: (page - 1) * limit < server.total ? [claim(`s${page}`)] : [], nextCursor: null, hasMore: false, totalCount: server.total }
@@ -27,7 +28,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 
 import { ReturnsPage } from './ReturnPages'
 
-afterEach(() => { cleanup(); server.paths = []; server.total = 41; localStorage.clear() })
+afterEach(() => { cleanup(); server.paths = []; server.total = 41; server.listFails = false; localStorage.clear() })
 
 let go: ReturnType<typeof useNavigate>
 function Links() { go = useNavigate(); return <output>{useLocation().search}</output> }
@@ -67,6 +68,15 @@ describe('a link opened while İadeler is on screen', () => {
     await page.settle()
     expect(page.address()).toBe('?search=1001&status=APPROVED')
     expect(page.list()).toEqual({ limit: '20', search: '1001', status: 'APPROVED' })
+  })
+})
+
+describe('the head of İadeler', () => {
+  it('names the total it read, and no 0 for a list that was not read', async () => {
+    expect((await open('/returns')).host.querySelector('.rr-panel-h p')?.textContent).toBe('Toplam 41 iade bilgisi')
+    cleanup()
+    server.listFails = true
+    expect((await open('/returns')).host.querySelector('.rr-panel-h p')?.textContent).toBe('Toplam — iade bilgisi')
   })
 })
 

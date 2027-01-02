@@ -16,6 +16,7 @@ import { startStaticServer } from './server.mjs'
 import { installApiMock } from './api-mock.mjs'
 import { frozenNow } from './scenarios.mjs'
 import { readWaitingPanels, settle } from './settle.mjs'
+import { questionsLayoutContract } from './questions-layout-contract.mjs'
 import { moreContracts } from './css-contracts-more.mjs'
 import { labelBatchPrintContract, labelPrintContract } from './label-print.mjs'
 import { labelTwinsContract } from './label-barcode-twins.mjs'
@@ -564,6 +565,7 @@ const contracts = [
     ],
   },
   ...moreContracts(distribution),
+  questionsLayoutContract,
   labelPrintContract,
   labelBatchPrintContract,
   labelTwinsContract,

@@ -105,7 +105,7 @@ export function SizeChartDialog({ productId, sizes, onClose, onUse }: { productI
     const controller = new AbortController()
     abort.current = controller
     const lastGeneratedBefore = info.data?.lastGeneratedUrl ?? null
-    setRunning(true); setElapsed(0); setError(null); setResult(null)
+    setRunning(true); setElapsed(0); setError(null)
     try {
       // One key per drawing (size-chart-outcome.ts): a press after a lost answer sends the same key, so the server
       // replays the chart it drew (or answers that it is still drawing) instead of a second paid run; a drawn chart or

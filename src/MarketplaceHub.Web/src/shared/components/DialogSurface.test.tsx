@@ -1,5 +1,6 @@
+import { act } from 'react'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { byText, cleanup, click, key, render, type, waitFor } from '../../test/render'
+import { byText, cleanup, click, flush, key, render, type, waitFor } from '../../test/render'
 import { DialogSurface, Modal } from './DesignSystem'
 import { useConfirmDialog, usePromptDialog } from './ConfirmDialog'
 import { httpsUrlProblem } from '../safe-url'
@@ -92,6 +93,59 @@ describe('panel confirmation and address windows', () => {
     await waitFor(() => onResult.mock.calls.length === 2)
     expect(onResult).toHaveBeenLastCalledWith(true)
     expect(document.querySelector('[role="dialog"]')).toBeNull()
+  })
+
+  // A browser presses a focused button on Enter unless the key was stopped; jsdom leaves that out.
+  const tap = (element: HTMLElement, x: number, y: number) => act(() => {
+    if (element.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientX: x, clientY: y }))) element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y }))
+  })
+  const enter = (element: HTMLElement, init: KeyboardEventInit = {}) => act(() => { if (element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init }))) element.click() })
+  const settleWindow = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 520)) })
+
+  it('does not take the second tap of a double tap, or a held or doubled Enter, as the answer', async () => {
+    const onResult = vi.fn()
+    render(<ConfirmProbe onResult={onResult} />)
+    const answer = () => byText(document.body, 'button', 'Paketi Aç')
+    tap(byText(document.body, 'button', 'Sor'), 297, 844)
+    // the same spot on a phone, and a spot the closing keyboard moved
+    tap(answer(), 297, 844); tap(answer(), 290, 560)
+    // a double click of a mouse lands on the page behind the question: the question stays
+    act(() => { document.querySelector('.rv-overlay')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientX: 297, clientY: 844 })) })
+    enter(answer()); enter(answer(), { key: ' ' })
+    await settleWindow()
+    enter(answer(), { repeat: true })
+    await flush()
+    expect(onResult).not.toHaveBeenCalled()
+    expect(document.querySelector('.rv-confirm-dialog')).not.toBeNull()
+    // one real answer is enough
+    tap(answer(), 297, 844)
+    await waitFor(() => onResult.mock.calls.length === 1)
+    expect(onResult).toHaveBeenLastCalledWith(true)
+  })
+
+  it('takes one Enter after the question was there, and a screen reader press at once', async () => {
+    const onResult = vi.fn()
+    render(<ConfirmProbe onResult={onResult} />)
+    click(byText(document.body, 'button', 'Sor'))
+    await settleWindow()
+    enter(byText(document.body, 'button', 'Paketi Aç'))
+    await waitFor(() => onResult.mock.calls.length === 1)
+    click(byText(document.body, 'button', 'Sor'))
+    click(byText(document.body, 'button', 'Paketi Aç'))
+    await waitFor(() => onResult.mock.calls.length === 2)
+    expect(onResult.mock.calls).toEqual([[true], [true]])
+  })
+
+  it('drops in an ordinary window only the press on the spot of the one that opened it', () => {
+    const save = vi.fn(); const pick = vi.fn()
+    const view = (open: boolean) => <><button type="button">Aç</button><Modal open={open} title="Stok" onClose={() => {}}><button type="button" onClick={save}>Gönder</button><button type="button" onClick={pick}>Tümünü Seç</button></Modal></>
+    const { rerender } = render(view(false))
+    tap(byText(document.body, 'button', 'Aç'), 297, 844)
+    rerender(view(true))
+    tap(byText(document.body, 'button', 'Gönder'), 303, 840)
+    tap(byText(document.body, 'button', 'Tümünü Seç'), 60, 200)
+    expect(save).not.toHaveBeenCalled()
+    expect(pick).toHaveBeenCalledTimes(1)
   })
 
   it('opens on the page body, over a window that is already open, not inside the page section', () => {

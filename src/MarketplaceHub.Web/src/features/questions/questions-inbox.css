@@ -1,6 +1,9 @@
 /* Questions as an inbox (docs/tasarim-onerileri/urun-sorulari.html, option 2): sources card, list on the left,
    the selected question with its answer box on the right, quick replies in a popup. */
-.app-shell.stitch-shell main .qi-page { display: grid; align-content: start; gap: 16px; }
+/* The head, the stores and the filters take their height, the inbox the rest. In a short window it keeps a height to work in and the page
+   scrolls; between 901 and 1279 px the answer box beside the list is narrow and needs more of it. */
+.app-shell.stitch-shell main .qi-page { display: grid; grid-template-rows: repeat(3, max-content) minmax(var(--qi-inbox-min, 480px), 1fr); align-content: start; gap: 16px; }
+@media (min-width: 901px) and (max-width: 1279px) { .qi-page { --qi-inbox-min: 600px; } }
 .qi-page .qi-glyph { display: block; flex: none; width: 15px; height: 15px; color: var(--rv-color-muted); }
 .qi-page .qi-glyph.is-done { color: var(--rv-color-ink); }
 .qi-page .qi-glyph.is-bad { color: var(--rv-color-danger); }
@@ -219,7 +222,7 @@
 
 /* Fits one screen: head and sources take their height, the inbox fills the rest and only its lists scroll. */
 @media (min-width: 901px) {
-  .app-shell.stitch-shell main .qi-page { box-sizing: border-box; grid-template-rows: auto auto minmax(0, 1fr); height: calc(100dvh - var(--rv-topbar-height, 70px)); min-height: 620px; padding-bottom: 24px; }
+  .app-shell.stitch-shell main .qi-page { box-sizing: border-box; height: calc(100dvh - var(--rv-topbar-height, 70px)); min-height: 620px; padding-bottom: 24px; }
   .app-shell.stitch-shell main .qi-page .qi-inbox { height: auto; min-height: 0; }
 }
 .app-shell.stitch-shell main .qi-page .qi-tabs { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); width: auto; max-width: none; margin: 0; padding: 10px; background: none; border: 0;
@@ -400,7 +403,7 @@
 
 /* Phone: the page fills the screen (the list card grows into what is left, 12 px above the bar), never a fixed height with a gap under it. */
 @media (max-width: 760px) {
-  .app-shell.stitch-shell main .qi-page { box-sizing: border-box; grid-template-rows: auto auto auto minmax(0, 1fr); min-height: calc(100svh - var(--rv-page-top) - var(--rv-bottom-nav-space)); }
+  .app-shell.stitch-shell main .qi-page { box-sizing: border-box; min-height: calc(100svh - var(--rv-page-top) - var(--rv-bottom-nav-space)); }
   .app-shell.stitch-shell main .qi-page .qi-inbox { height: auto; min-height: 560px; }
 }
 

@@ -328,6 +328,7 @@
   .app-shell.stitch-shell main .commission-tariffs .commission-period { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 0; overflow: hidden; }
   .app-shell.stitch-shell main .commission-tariffs .commission-period-main { flex: none; min-height: 0; height: auto; align-self: start; }
   .app-shell.stitch-shell main .commission-tariffs .commission-period-actions { margin: 0 12px 10px; }
+  .app-shell.stitch-shell main .commission-tariffs.promotion-offers .commission-period-main small { white-space: normal; }
   .app-shell.stitch-shell main .commission-tariffs .commission-period-edit { box-sizing: border-box; flex-basis: auto; width: 100%; min-width: 0; justify-items: stretch; }
   .app-shell.stitch-shell main .commission-tariffs .commission-period-edit .commission-validity { width: 100%; min-width: 0; }
   .app-shell.stitch-shell main .commission-tariffs .commission-period-edit-actions button { flex: 1 1 0; }

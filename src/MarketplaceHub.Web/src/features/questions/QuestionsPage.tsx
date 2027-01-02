@@ -443,7 +443,7 @@ export function QuestionsPage() {
           </div>
         </div>
         <div className="qi-list">
-          {questions.isLoading ? <LoadingState>Sorular yükleniyor…</LoadingState> : questions.isError && !questions.data ? <EmptyState title="Sorular Alınamadı">Biraz sonra yeniden deneyin.</EmptyState> : rows.length === 0 ? <ListEmptyState icon="questions" noun="Soru" hasActiveFilters={canClearFilters} onClear={clearFilters} filteredHint="Bu filtrelerle eşleşen soru yok." emptyHint="Geçmiş aktarımı tamamlandıkça erişilebilen sorular listelenir." /> : rows.map(row => {
+          {questions.isLoading ? <LoadingState>Sorular yükleniyor…</LoadingState> : questions.isError && !questions.data ? <EmptyState title="Sorular Alınamadı">Biraz sonra yeniden deneyin.</EmptyState> : rows.length === 0 ? <ListEmptyState icon="questions" noun="Soru" hasActiveFilters={canClearFilters || Boolean(statusCounts.at(-1)?.data)} onClear={canClearFilters ? clearFilters : undefined} filteredHint={canClearFilters ? 'Bu filtrelerle eşleşen soru yok.' : `${currentStatus.label} listesinde soru yok.`} emptyHint="Geçmiş aktarımı tamamlandıkça erişilebilen sorular listelenir." /> : rows.map(row => {
             const state = questionStatus(row.status)
             const deadline = isAnswerable(row.status, row) ? questionDeadline(row.expiresAt, now) : null
             return <div role="button" tabIndex={0} className={`qi-item rv-question-card${selected?.id === row.id ? ' is-on' : ''}`} key={row.id} aria-current={selected?.id === row.id ? 'true' : undefined} onClick={() => openQuestion(row.id)} onKeyDown={event => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openQuestion(row.id) } }}>

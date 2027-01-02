@@ -20,33 +20,45 @@ const byVariant = (order: readonly string[]) => {
   return (left: { id: string }, right: { id: string }) => at(left) - at(right)
 }
 
-function stockSentence(model: string, changes: StockChange[]) {
+function stockSentence(where: string, changes: StockChange[]) {
   const up = changes.filter(change => change.after > change.before).length; const down = changes.filter(change => change.after < change.before).length
   const total = signed(changes.reduce((sum, change) => sum + change.after - change.before, 0))
   const what = down === 0 ? `${up} varyantın stoğu artırıldı` : up === 0 ? `${down} varyantın stoğu azaltıldı` : `${up} varyant artırıldı, ${down} varyant azaltıldı`
-  return `${model} modelinde ${what} (toplam ${total} adet).`
+  return `${where} ${what} (toplam ${total} adet).`
 }
 
-function priceSentence(model: string, changes: PriceChange[]) {
+function priceSentence(where: string, changes: PriceChange[]) {
   const sale = changes.some(change => change.before.sale !== change.after.sale); const list = changes.some(change => change.before.list !== change.after.list)
   const labels = new Set(changes.map(change => change.label)); const channel = labels.size === 1 && changes[0].label !== 'Panel Fiyatı' ? ` (${changes[0].label})` : ''
-  return `${model} modelinde ${new Set(changes.map(change => change.id)).size} varyantın ${sale && list ? 'satış ve liste fiyatı' : list ? 'liste fiyatı' : 'satış fiyatı'} güncellendi${channel}.`
+  return `${where} ${new Set(changes.map(change => change.id)).size} varyantın ${sale && list ? 'satış ve liste fiyatı' : list ? 'liste fiyatı' : 'satış fiyatı'} güncellendi${channel}.`
 }
 
-export function quickEditSaveReport(input: { product: { id: string; modelCode: string; title: string }; stock: StockChange[]; price: PriceChange[]; info: (id: string) => VariantInfo; order: readonly string[]; id: string }) {
-  const { product, info } = input
-  const stock = [...input.stock].sort(byVariant(input.order)); const price = [...input.price].sort(byVariant(input.order))
-  const model = product.modelCode && product.modelCode !== '—' ? product.modelCode : product.title
+// The product a saved variant belongs to: one save can hold variants of several models (products ticked in the list).
+export type ReportProduct = { id: string; modelCode?: string | null; title: string }
+const modelName = ({ modelCode, title }: ReportProduct) => modelCode && modelCode !== '—' ? modelCode : title
+
+export function quickEditSaveReport(input: { productOf: (id: string) => ReportProduct; stock: StockChange[]; price: PriceChange[]; info: (id: string) => VariantInfo; order: readonly string[]; id: string }) {
+  const { info } = input
+  const modelOf = (id: string) => modelName(input.productOf(id))
+  const ordered = <T extends { id: string }>(changes: T[]) => [...changes].sort(byVariant(input.order))
+  const modelsOf = (changes: Array<{ id: string }>) => [...new Set(changes.map(change => modelOf(change.id)))]
+  const models = modelsOf(ordered([...input.stock, ...input.price]))
+  const several = models.length > 1
+  // Of several models each one's rows stand together, under the model's name and the colour.
+  const sorted = <T extends { id: string }>(changes: T[]) => ordered(changes).sort((left, right) => models.indexOf(modelOf(left.id)) - models.indexOf(modelOf(right.id)))
+  const group = (id: string) => several ? [modelOf(id), info(id).color].filter(Boolean).join(', ') : info(id).color
+  const stock = sorted(input.stock); const price = sorted(input.price)
+  const where = (changes: Array<{ id: string }>) => { const names = modelsOf(changes); return names.length > 1 ? `${names.length} modelde` : `${names[0]} modelinde` }
   const hint = (id: string, extra = '') => [info(id).barcode || info(id).sku, extra].filter(Boolean).join(', ')
   const rows: Array<[string, NotificationChangeRow]> = [
-    ...stock.map((change): [string, NotificationChangeRow] => [info(change.id).color, {
+    ...stock.map((change): [string, NotificationChangeRow] => [group(change.id), {
       label: info(change.id).size, before: String(change.before), after: String(change.after), change: signed(change.after - change.before), tone: change.after >= change.before ? 'up' : 'down', hint: hint(change.id)
     }]),
     ...price.flatMap(change => (['sale', 'list'] as const).filter(side => change.before[side] !== change.after[side]).map((side): [string, NotificationChangeRow] => {
       const before = parseTrEntry(change.before[side]); const after = parseTrEntry(change.after[side]); const delta = before != null && after != null ? after - before : null
       const percent = delta != null && before ? `%${tr(Math.round(Math.abs(delta) / before * 1000) / 10)}` : ''
       const both = change.before.sale !== change.after.sale && change.before.list !== change.after.list
-      return [info(change.id).color, {
+      return [group(change.id), {
         label: `${info(change.id).size}${both ? (side === 'sale' ? ' Satış' : ' Liste') : ''}`.trim(), before: change.before[side] || '—', after: change.after[side],
         change: delta != null ? `${signed(delta, money)} ₺` : '', tone: delta != null && delta < 0 ? 'down' : 'up', hint: hint(change.id, percent)
       }]
@@ -56,6 +68,6 @@ export function quickEditSaveReport(input: { product: { id: string; modelCode: s
   const groups: NotificationChangeTable['groups'] = []
   for (const [title, row] of shown) { const last = groups.at(-1); if (last && last.title === title) last.rows.push(row); else groups.push({ title, rows: [row] }) }
   const changes: NotificationChangeTable = { groups, more: rows.length > maxDetailRows ? rows.length - maxDetailRows : undefined }
-  const message = [stock.length ? stockSentence(model, stock) : '', price.length ? priceSentence(model, price) : ''].filter(Boolean).join(' ')
-  return { message, changes, target: { href: `/products/${product.id}`, label: 'Ürüne Git' }, groupKey: `quick-edit-save:${input.id}` }
+  const message = [stock.length ? stockSentence(where(stock), stock) : '', price.length ? priceSentence(where(price), price) : ''].filter(Boolean).join(' ')
+  return { message, changes, target: several ? { href: '/products', label: 'Ürünlere Git' } : { href: `/products/${input.productOf((stock[0] ?? price[0]).id).id}`, label: 'Ürüne Git' }, groupKey: `quick-edit-save:${input.id}` }
 }

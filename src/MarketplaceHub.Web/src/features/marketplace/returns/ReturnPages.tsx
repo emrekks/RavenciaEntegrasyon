@@ -589,7 +589,7 @@ export function ReturnsPage() {
       </div></RrFilterCard>
     </div>
     {notice && <NoticeToast key={`${noticeKind}:${notice}`} kind={noticeKind} message={notice} onClose={() => setNoticeState('')} durationMs={noticeSticky ? undefined : noticeKind === 'info' ? 7000 : 5500} />}
-    <div key={statusSlide.key} className={`rr-panel${statusSlide.className ? ` ${statusSlide.className}` : ''}`}><div className="rr-panel-h"><div><h2>{tabLabel}</h2><p>Toplam {totalCount.toLocaleString('tr-TR')} iade bilgisi</p></div><RrPageSize remember="returns" value={pageSize} sizes={[20, 50, 100, 200]} onChange={setPageSize} /></div>
+    <div key={statusSlide.key} className={`rr-panel${statusSlide.className ? ` ${statusSlide.className}` : ''}`}><div className="rr-panel-h"><div><h2>{tabLabel}</h2><p>Toplam {query.data ? totalCount.toLocaleString('tr-TR') : '—'} iade bilgisi</p></div><RrPageSize remember="returns" value={pageSize} sizes={[20, 50, 100, 200]} onChange={setPageSize} /></div>
       <div className={`rr-tblwrap${query.isPlaceholderData ? ' is-stale-data' : ''}`} aria-busy={query.isPlaceholderData || undefined}>{query.isLoading ? <RrLoading /> : query.isError ? <RrError error={query.error} onRetry={() => void query.refetch()} /> : <table className={`rr-tbl${selectColumn ? ' rr-has-select' : ''}${noBuyer ? ' rr-no-buyer' : ''}`}>
         <colgroup><col className="rr-c-order" />{!noBuyer && <col className="rr-c-buyer" />}<col className="rr-c-prod" /><col className="rr-c-price" /><col className="rr-c-cargo" /><col className="rr-c-inv" /><col className="rr-c-reason" /><col className="rr-c-status" /><col className="rr-c-act" /></colgroup>
         <thead><tr>

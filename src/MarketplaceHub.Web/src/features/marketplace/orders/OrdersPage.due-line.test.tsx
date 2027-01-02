@@ -13,9 +13,11 @@ const order = (id: string, orderNumber: string, derivedStatus: string, dueInHour
   platformCode: 'TRENDYOL', platformDisplayName: 'Trendyol', shipmentDueAt: dueInHours === null ? null : new Date(Date.now() + dueInHours * hour).toISOString(),
   packages: [{ id: `p-${id}`, orderId: id, orderNumber, externalPackageId: '3180000008', status: derivedStatus, rawStatus: 'Created', cargoTrackingNumber: null, cargoProviderName: null }], ...extra })
 
+const server = vi.hoisted(() => ({ listFails: false }))
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
   const answer = async (path: string) => {
+    if (path.startsWith('/orders?') && server.listFails) throw new Error('Sunucu yanıt vermedi')
     if (path.startsWith('/orders?')) return { items: [
       order('o1', '10000000001', 'NEW', 40),
       order('o2', '10000000002', 'NEW', 8),
@@ -50,6 +52,17 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+})
+
+describe('OrdersPage list head', () => {
+  afterEach(() => { server.listFails = false })
+  it.each([[false, 'Toplam 5 sipariş'], [true, 'Toplam — sipariş']])('list fails %s: %s, never 0 for a list that was not read', async (fails, text) => {
+    server.listFails = fails
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/orders']}><OrdersPage /></MemoryRouter></QueryClientProvider>) })
+    await until(() => container.textContent?.includes(fails ? 'Veriler alınamadı' : '10000000004'), 'the list or its error')
+    expect(container.querySelector('.rr-panel-h p')?.textContent).toBe(text)
+  })
 })
 
 describe('OrdersPage deadline line', () => {

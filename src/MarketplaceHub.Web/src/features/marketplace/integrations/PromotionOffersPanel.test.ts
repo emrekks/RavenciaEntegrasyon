@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { advantagePrices, byModel, flashPrices, groupOffers, keepOffer, leavesText, matches, noOfferFilter, plusPrices, starText, type AdvantageOffer, type FlashOffer, type OfferFilter, type PlusOffer } from './PromotionOffersPanel'
+import { advantagePrices, byModel, flashPrices, groupOffers, keepOffer, leavesText, matches, noOfferFilter, plusPrices, starsNow, starText, type AdvantageOffer, type FlashOffer, type OfferFilter, type PlusOffer } from './PromotionOffersPanel'
 
 const product = { modelCode: 'RYP001', productName: 'Anne Penye Bluz', color: 'Siyah', imageUrl: null, stock: 11, promotions: null }
 
@@ -52,6 +52,10 @@ describe('promotion offers', () => {
   it('names the stars a price earns', () => {
     expect(starText(0)).toBe('Etiket yok')
     expect(starText(2)).toBe('★★ Çok Avantajlı Ürün')
+    // No price in the file: the server's 0 stars says nothing, so neither does the page.
+    const row = { ...product, currentStars: 0, stars: [] } as unknown as AdvantageOffer
+    expect(starText(starsNow({ ...row, now: null }))).toBe('Etiket bilinmiyor')
+    expect(starText(starsNow({ ...row, now: { price: 500, rate: null, commission: null, remaining: null } }))).toBe('Etiket yok')
   })
 })
 
@@ -60,5 +64,11 @@ describe('promotion offer groups', () => {
     const row = (barcode: string, modelCode: string | null, color: string | null) => ({ ...product, barcode, modelCode, color })
     const groups = groupOffers([row('1', 'RYP001', 'Siyah'), row('2', 'RYP001', 'Siyah'), row('3', 'RYP001', 'Mavi'), row('4', null, null)], item => item.barcode)
     expect(groups.map(([key, rows]) => `${key}:${rows.map(item => item.barcode).join('')}`)).toEqual(['RYP001|Siyah:12', 'RYP001|Mavi:3', '4:4'])
+  })
+
+  it('keeps the flash offers of two colours the panel does not know apart, and the days of one together', () => {
+    const row = (stock: number, barcodes: string[]) => ({ ...product, modelCode: 'TS-118', color: null, stock, barcodes })
+    const groups = groupOffers([row(40, ['1', '2']), row(75, ['3']), row(40, ['1', '2'])], item => item.barcodes.join())
+    expect(groups.map(([, rows]) => rows.map(item => item.stock))).toEqual([[40, 40], [75]])
   })
 })

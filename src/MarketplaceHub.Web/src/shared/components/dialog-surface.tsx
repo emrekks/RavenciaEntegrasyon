@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode, type RefObject } from 'react'
 import { UiIcon } from './UiIcon'
 import { lockPageScroll } from '../hooks/useScrollLock'
 import { TitleHint } from './TitleHint'
@@ -26,6 +26,37 @@ const openSurfaces: object[] = []
 // takes no focus, so it is no end of the Tab cycle.
 const isShown = (element: HTMLElement) => (element.offsetParent !== null || element.getClientRects().length > 0) && !element.closest('[inert]')
 
+// The place of the last press, kept for the window it opens (usePressGuard).
+let lastPress: MouseEvent | undefined
+document.addEventListener('click', event => { lastPress = event }, true)
+
+/**
+ * The press that opens a window must not answer it too: a double tap on Kaydet confirmed the question it opened (on a phone both
+ * buttons lie on the same pixels), and so did a held Enter. For half a second after a window opens, a press on the spot of the one
+ * before it is dropped; in a window that asks (an alertdialog, useConfirmDialog) a press anywhere is, since a closing keyboard moves
+ * the page under the finger. A key held down (repeat) never presses a button of a page with an open window. A press that has no
+ * place (a screen reader's, a script's) passes. It listens from the commit on (a layout effect): a second tap that waited while the
+ * window was drawn comes before any later effect.
+ */
+function usePressGuard(open: boolean, surfaceRef: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    if (!open) return
+    const opening = lastPress
+    let fresh = true
+    window.setTimeout(() => { fresh = false }, 500)
+    const guard = (event: MouseEvent | KeyboardEvent) => {
+      if (event instanceof KeyboardEvent ? !(fresh || event.repeat) || !/^(Enter| )$/.test(event.key) || !(event.target instanceof HTMLButtonElement)
+        : !fresh || !event.clientX || !(surfaceRef.current?.matches('[role=alertdialog],.rv-confirm-dialog')
+          || opening && Math.hypot(event.clientX - opening.clientX, event.clientY - opening.clientY) < 40)) return
+      event.preventDefault()
+      event.stopPropagation()
+    }
+    const presses = ['mousedown', 'click', 'keydown'] as const
+    for (const press of presses) document.addEventListener(press, guard, true)
+    return () => { for (const press of presses) document.removeEventListener(press, guard, true) }
+  }, [open, surfaceRef])
+}
+
 /**
  * Makes an element a modal window: focus moves in (to the element marked `data-autofocus`, else the first control) and
  * stays inside while Tab cycles, Escape closes, the page behind does not scroll, and focus returns to where it was.
@@ -36,6 +67,7 @@ export function useDialogSurface<T extends HTMLElement = HTMLElement>(open: bool
   const previousFocusRef = useRef<HTMLElement | null>(null)
   const onCloseRef = useRef(onClose)
   useEffect(() => { onCloseRef.current = onClose }, [onClose])
+  usePressGuard(open, surfaceRef)
 
   useEffect(() => {
     if (!open) return

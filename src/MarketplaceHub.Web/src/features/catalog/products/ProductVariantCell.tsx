@@ -163,7 +163,7 @@ export function ProductVariantCell({ title, productId, variants, modelCode, onSa
         setMessage({ text: `${result.failed.length} stok kaydedilemedi. ${reasons}${more}`, bad: true })
       } else if (result.saved.length) {
         setMessage({ text: `${result.saved.length} varyantın stoğu kaydedildi.` })
-        const report = (await loadSaveReport())?.quickEditSaveReport({ product: { id: productId, modelCode: modelCode === '—' ? '' : modelCode, title },
+        const report = (await loadSaveReport())?.quickEditSaveReport({ productOf: () => ({ id: productId, modelCode: modelCode === '—' ? '' : modelCode, title }),
           stock: result.saved.map(saved => ({ id: saved.variantId, before: saved.expectedOnHand, after: saved.onHand })), price: [],
           info: id => ({ ...places.get(id)!, ...byId.get(id)! }),
           order: [...places.keys()], id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}` })

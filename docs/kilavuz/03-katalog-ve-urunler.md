@@ -303,7 +303,8 @@ yazılan değer Kaydet'e kadar taslaktır. Toplu uygulama satırı (işlem, değ
 alt bölümde açılır. Kaydet'ten sonra kaydedilen varyantların tiki kalkar (Uygula'nın değeri zaten aynı olanlar da); kaydedilemeyen
 varyant tiki ve taslağıyla kalır, değeri uygulanmadan işaretlenmiş olan da (`quick-edit-saved-ticks.ts` › `dropSaved`). 120'den çok varyantta
 yalnız ekranın yakınındaki satırlar çizilir (`use-near-blocks.ts` › `useNearBlocks`); seçim, Uygula ve Kaydet çizilmeyenleri de kapsar. Birden
-çok model toplu okunur (`quick-edit-read.ts` › `readQuickEditCards`). **Bu Kadar Ekle / Çıkar** bir miktardır, hep o an okunan stoğa uygulanır: stok 5'ken 5
+çok model toplu okunur (`quick-edit-read.ts` › `readQuickEditCards`). Birden çok modelin varyantı kaydedilince bildirim kaç model olduğunu
+söyler ("2 modelde 3 varyantın stoğu artırıldı"), satırlarını model ve renkle ayırır (`quick-edit-report.ts` › `quickEditSaveReport`). **Bu Kadar Ekle / Çıkar** bir miktardır, hep o an okunan stoğa uygulanır: stok 5'ken 5
 eklenir, arada bir sipariş gelip stok 4 olursa ilk Kaydet reddedilir, hücre 9'a döner ve ikinci Kaydet 9 yazar. Elle yazılan sayı,
 yazıldığı anda ekranda duran stoğun yerine geçer; stok o arada değiştiyse kayıt reddedilir ve yeniden sorulur
 (`quick-edit-stock-drafts.ts` › `useStockDrafts`). Miktar, stok başka bir işlemle tam o sayıya gelmişse de yapılmış sayılmaz (5'ten 1
@@ -606,7 +607,7 @@ Akış:
    **1200×1800 JPEG** üretir (`SizeChartService.cs` › `UsesSkillFile`). Çağrı zaman aşımı 4 dakikadır (`SizeChartService.cs` › `CallTimeout`);
    süresinde bitmeyen ya da bağlantısı kopan çağrı ücretlenmiş olabileceği için kendiliğinden yinelenmez ve ileti bunu söyler, yalnız Claude'un sunucu
    hatası ya da hız sınırı cevabında bir kez yinelenir (`ClaudeClient.cs` › `SendPaidRunAsync`).
-3. Önizleme; **Yeniden Oluştur** ya da **Kullan**. Kullan görseli son görsel olarak ekler; karta yalnız **Kaydet** ile bağlanır.
+3. Önizleme; **Yeniden Oluştur** ya da **Kullan**. Yeniden çizim başarısız olursa önceki görsel kalır ve kullanılabilir. Kullan görseli son görsel olarak ekler; karta yalnız **Kaydet** ile bağlanır.
    **Kaydet pazaryerine bir şey göndermez**; pencere metni de böyle der. Pazaryerine ayrı bir gönderim gerekir (Hızlı Güncelle /
    Platformlarda Güncelle › Görseller ya da Yayınla).
 4. Token ve maliyet pencerede gösterilir; başarısız ya da vazgeçilen çağrı da ücret yazar (7.3).

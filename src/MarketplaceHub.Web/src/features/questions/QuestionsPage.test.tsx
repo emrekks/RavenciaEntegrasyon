@@ -589,7 +589,9 @@ describe('QuestionsPage workspace flows', () => {
     expect(container.querySelector('.rv-questions-pagination')?.textContent).toContain('Sayfa 1 / 3')
     expect(button('Önceki').disabled).toBe(true)
   })
+})
 
+describe('QuestionsPage with an empty list', () => {
   it('goes to the last page that still has questions when the one shown empties', async () => {
     apiState.totalCount = 51
     await renderPage()
@@ -600,6 +602,24 @@ describe('QuestionsPage workspace flows', () => {
     await act(async () => { await client.invalidateQueries() })
     await settle()
     expect(container.querySelectorAll('.qi-item')).toHaveLength(1)
+  })
+
+  it('says that the status is empty, not that no question ever came, when others were answered', async () => {
+    apiState.emptyList = true
+    apiState.totalCount = 840
+    await renderPage()
+    const empty = () => container.querySelector('.qi-list .rv-empty-state')
+    expect(empty()?.textContent).toBe('Soru BulunamadıCevap Bekleyenler listesinde soru yok.')
+    chooseStatus('Süresi Dolanlar')
+    await settle()
+    expect(empty()?.textContent).toBe('Soru BulunamadıSüresi Dolanlar listesinde soru yok.')
+  })
+
+  it('still says none came yet where there is none at all', async () => {
+    apiState.emptyList = true
+    apiState.totalCount = 0
+    await renderPage()
+    expect(container.querySelector('.qi-list .rv-empty-state')?.textContent).toContain('Henüz Soru Yok')
   })
 })
 
