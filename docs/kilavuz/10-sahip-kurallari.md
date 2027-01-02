@@ -14,7 +14,7 @@ Sahibin verdiği ve sistemin uyduğu kararlar. Bir değişiklik bunlardan birine
    Fiyat Gönderimi ile Stok ve Fiyat Kontrolü) ilk kez gidecek fiyatı da onay beklemeden gönderir (sahip, 28 Ara 2026; bütün
    pazaryerlerinde): panel fiyatları ve stokları esastır. Değişmeyen sınırlar: saatlik turun stok farkı tavanı, fiyat koruması ve Özel Fiyat kuralı; boş, 0 ya da kurala uymayan fiyat gitmez.
    Fiyat koruması (sahip, 2 Ocak 2027): fiyat farkını, kaç tane olursa olsun, kontrol kendisi gönderir; yalnız pazaryerindekinin yarısından az ya da iki katından
-   çok olan fiyat bekler ve uyarı verir (2.5; `ReconcilePriceGuard.cs` › `HoldPlanAsync`).
+   çok olan fiyatı kontrol göndermez ve uyarı verir; seçeneğin stoğu değişince giden istek geçerli fiyatı yine taşır (2.5; `ReconcilePriceGuard.cs` › `HoldPlanAsync`).
 3. **İşleyiş ayarları veri değildir.** Stok kuralları, eşitleme kuralları, depo tanımları
    ile fatura kuralları **hiçbir sıfırlamada silinmez** ve Paneli Tamamen Sıfırla'nın Kalanlar listesinde
    de **anılmaz**. Yalnız silinmiş bir bağlantının ayarları bağlantıyla birlikte kalkar (7.2 d; `PanelFactoryResetInventory.cs`).

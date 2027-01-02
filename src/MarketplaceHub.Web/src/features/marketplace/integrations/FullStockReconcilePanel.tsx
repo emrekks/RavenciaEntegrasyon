@@ -153,7 +153,7 @@ function RunBlock({ run, busy, onCancel, onResume, onEnd, onSent }: { run: NonNu
     {run.pauseReason && <p className="fsr-note" role="note"><RrIcon name="alert" />{run.pauseReason}</p>}
     {run.paceHalved && <p className="fsr-note" role="note"><RrIcon name="info" />Pazaryeri istek sınırı yanıtı verdi; bu çalışmanın hızı yarıya indirildi.</p>}
     {run.priceMode === 'STOCK' && (run.status === 'RUNNING' || run.status === 'PAUSED') && <p className="fsr-muted">Bu çalışma yalnız stok gönderir; başlatıldığı biçimde biter.</p>}
-    {(run.priceHeld ?? 0) > 0 && run.priceHeldReason === 'PRICE_GUARD' && <p className="fsr-muted">{`${run.priceHeld!.toLocaleString('tr-TR')} teklifin fiyatı pazaryerindekinden çok farklı olduğu için bekletildi, ötekiler gönderildi.`}</p>}
+    {(run.priceHeld ?? 0) > 0 && run.priceHeldReason === 'PRICE_GUARD' && <p className="fsr-muted">{`${run.priceHeld!.toLocaleString('tr-TR')} teklifin fiyatı pazaryerindekinden çok farklı olduğu için gönderilmedi, ötekiler gitti.`}</p>}
     {(run.status === 'INCOMPLETE' || run.status === 'COMPLETED' && run.missing > 0) && <p className="fsr-note" role="note"><RrIcon name="alert" />{`${run.missing.toLocaleString('tr-TR')} teklif başarıyla gönderilemedi; Eksikleri Gönder yalnız hâlâ eksik olanları gönderir.`}</p>}
     {run.status === 'CANCELLED' && <p className="fsr-muted">{Math.max(0, run.planned - run.processed).toLocaleString('tr-TR')} teklif gönderilmeden kaldı; göndermek için yeni bir kontrol başlatın.</p>}
     {confirmResume && <Suspense fallback={null}><ResumeDialog run={run} busy={busy} onClose={() => setConfirmResume(false)} onResume={onResume} /></Suspense>}

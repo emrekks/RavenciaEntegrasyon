@@ -70,6 +70,26 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         Assert.Single(await GuardNoticesAsync(seed));
     }
 
+    // What the notice says: only the check leaves the price out. The next stock change of that variant takes the price in force along (owner, 18 Nov 2026).
+    [PostgreSqlFact]
+    public async Task APriceTheCheckHeld_GoesWithTheVariantsNextStockChange()
+    {
+        var seed = await CapOfOneAsync();
+        await HourAsync(seed, [new("A-S", 0, 0), new("A-M", 5, 5, MarketSale: 1500m), new("B-S", 3, 3)]);
+        Assert.Contains("Seçeneğin stoğu değişince (örneğin bir satışta) panel fiyatı da gidebilir.", Assert.Single(await GuardNoticesAsync(seed)).Message, StringComparison.Ordinal);
+        var variant = seed.Variants["A-M"];
+        await using (var db = fixture.CreateContext())
+        {
+            await db.IntegrationJobs.Where(x => x.TenantId == seed.Run.Tenant.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, JobStatus.Succeeded));
+            await db.InventoryItems.Where(x => x.VariantId == variant).ExecuteUpdateAsync(set => set.SetProperty(x => x.OnHand, 4m).SetProperty(x => x.Available, 4m).SetProperty(x => x.ProjectionVersion, 5));
+        }
+        Assert.True((await seed.Run.RunAsync("dispatch", MarketplaceJobTypes.StockProjectionDispatch, new Scripted().Port("TRENDYOL"), JsonSerializer.Serialize(new { variantId = variant }))).Succeeded);
+        await using var after = fixture.CreateContext();
+        var send = await after.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == seed.Run.Tenant.Id && x.JobType == MarketplaceJobTypes.PriceInventorySync && x.Status == JobStatus.Pending);
+        var line = Assert.Single(JsonSerializer.Deserialize<PriceInventoryJobPayload>(send.PayloadJson)!.Lines);
+        Assert.Equal((variant, 4m, false, 500m), (line.VariantId, line.Quantity, line.PriceOmitted, line.SalePrice));
+    }
+
     // A price edited after the plan is judged again when the batch is built, against what the read saw: 440 is near the confirmed 500 and
     // below half of the 900 the marketplace asks.
     [PostgreSqlFact]

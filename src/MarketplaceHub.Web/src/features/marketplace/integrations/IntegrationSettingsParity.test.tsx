@@ -389,7 +389,7 @@ describe('integration settings parity', () => {
   // Coordinator, 6 Dec 2026: a control that waits for the owner's approval or decision needs him, so it is attention.
   const ownerRun = (extra: Record<string, unknown>) => ({ id: 'r', connectionId: 'c1', status: 'COMPLETED', trigger: 'SCHEDULED', planned: 10, zero: 0, neverSent: 0, units: 10, processed: 10, sent: 10, applied: 10, rejected: 0, unknown: 0, skipped: 0, remainingMinutes: 0, pauseReason: null, createdAt: '2026-12-06T01:10:00Z', completedAt: '2026-12-06T01:40:00Z', priceMode: 'STOCK_PRICE', priceHeld: 0, priceHeldReason: null, paceHalved: false, missing: 0, recoveryRunId: null, mode: 'FULL', nightly: null, ...extra })
   it.each([
-    ['prices held by the guard', { priceHeld: 10, priceHeldReason: 'PRICE_GUARD' }, 'Fiyat Onayı Bekliyor'],
+    ['prices held by the guard', { priceHeld: 10, priceHeldReason: 'PRICE_GUARD' }, 'Fiyatı Kontrol Edin'],
     ['a paused run', { status: 'PAUSED', completedAt: null, pauseReason: 'Son partide reddedilen çok.' }, 'Duraklatıldı'],
   ])('lists %s under Dikkat İsteyenler and counts it in the badges and the Dikkat chip', async (_name, extra, label) => {
     apiState.fullRun = ownerRun(extra)

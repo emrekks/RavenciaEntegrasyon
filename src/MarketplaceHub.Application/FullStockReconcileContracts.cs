@@ -284,16 +284,18 @@ public static class FullStockReconcilePolicy
     // Absurd: no price at all, one below half or above twice what it is compared with (the measure of a new store's first send), or a
     // comparison with a price of zero. Nothing to compare with (a first-ever price) is not absurd.
     public static bool AbsurdPrice(decimal? before, decimal price) => price <= 0 || before is <= 0 || FirstSendPolicy.FarOff(before, price);
-    public const string PriceGuardTitle = "Fiyat Farkı Çok Büyük, Onayınız Gerekiyor";
+    public const string PriceGuardTitle = "Fiyat Farkı Çok Büyük, Kontrol Edin";
     // The products with both prices, the first few by name. ptt: PTT AVM takes no stock without its price, so nothing of theirs went.
+    // Only the check holds the price: a stock change of the variant is sent with the price in force (owner, 18 Nov 2026), so the notice says so.
     public static string PriceGuardMessage(string store, int count, IReadOnlyList<FarPriceItem> items, bool ptt)
     {
         var lines = items.Select(item => $"{(item.Title.Length > 0 ? item.Title : item.Sku)}{(item.Title.Length > 0 && item.Sku.Length > 0 ? $" ({item.Sku})" : "")}: "
             + $"{(item.List ? "liste fiyatı " : "")}pazaryerinde {(item.Before is { } before ? $"{TurkishNumber.Amount(before)} TL" : "yok")}, panelde {TurkishNumber.Amount(item.Price)} TL").ToList();
         if (count > items.Count) lines.Add($"ve {Tr(count - items.Count)} seçenek daha");
         return $"{store} mağazasında {Tr(count)} seçeneğin panel fiyatı pazaryerindekinin yarısından az ya da iki katından çok. "
-            + (ptt ? "Bu ürünler gönderilmiyor, ötekiler gidiyor. " : "Bu fiyatlar gönderilmiyor; stoklar ve öteki fiyatlar gidiyor. ")
-            + string.Join("; ", lines) + ". Fiyat yanlışsa panelde düzeltin; doğruysa ürünü Platformlarda Güncelle ile gönderin.";
+            + (ptt ? "Kontrol bu ürünleri göndermedi, ötekiler gitti. Ürünün stoğu değişince panel fiyatıyla birlikte gidebilir. "
+                : "Kontrol bu fiyatları göndermedi; stoklar ve öteki fiyatlar gitti. Seçeneğin stoğu değişince (örneğin bir satışta) panel fiyatı da gidebilir. ")
+            + string.Join("; ", lines) + ". Fiyat yanlışsa beklemeden panelde düzeltin; doğruysa ürünü Platformlarda Güncelle ile gönderin.";
     }
     public static bool PriceGuardTrips(int changes, double largestShare, int limit, double maxShare) => changes > limit || largestShare > maxShare;
 
