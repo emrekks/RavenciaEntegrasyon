@@ -3,7 +3,7 @@
 // in any order: colours alone take their whole rows, sizes alone their whole columns, both together only where they meet.
 // Variants ticked one by one (or with Tümünü Seç) while no colour or size is ticked are `picks` and stay beside them; a variant
 // toggled while one is ticked is an exception (`hand`) until the next tick of a colour or size.
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 
 export type Axis = 'color' | 'size'
 export type SelectableCell = { id: string } & Record<Axis, string>
@@ -16,13 +16,19 @@ export const emptySelection: MatrixSelection = { color: [], size: [], picks: [],
 
 const hasAxis = (selection: MatrixSelection) => axes.some(axis => selection[axis].length)
 // What the ticked colours and sizes take together.
-const meets = (selection: MatrixSelection) => (cell: SelectableCell) => hasAxis(selection) && axes.every(axis => !selection[axis].length || selection[axis].includes(cell[axis]))
-const without = (list: readonly string[], gone: readonly string[]) => list.filter(item => !gone.includes(item))
+const meets = (selection: MatrixSelection) => {
+  const ticked = axes.filter(axis => selection[axis].length).map(axis => [axis, new Set(selection[axis])] as const)
+  return (cell: SelectableCell) => ticked.length > 0 && ticked.every(([axis, keys]) => keys.has(cell[axis]))
+}
+const without = (list: readonly string[], gone: readonly string[]) => { const left = new Set(gone); return list.filter(item => !left.has(item)) }
 const withAll = (list: readonly string[], more: readonly string[]) => [...without(list, more), ...more]
 const inHead = (cells: Cells, axis: Axis, key: string) => cells.filter(cell => cell[axis] === key)
 const idsOf = (cells: Cells) => cells.map(cell => cell.id)
 
-export const selectedIds = (cells: Cells, selection: MatrixSelection) => idsOf(cells.filter(cell => selection.hand[cell.id] ?? (selection.picks.includes(cell.id) || meets(selection)(cell))))
+export const selectedIds = (cells: Cells, selection: MatrixSelection) => {
+  const picks = new Set(selection.picks); const taken = meets(selection)
+  return idsOf(cells.filter(cell => selection.hand[cell.id] ?? (picks.has(cell.id) || taken(cell))))
+}
 // Colours and sizes are ticked but no variant is where they meet: the window then has no target (an untouched list means every variant).
 export const selectsNothing = (cells: Cells, selection: MatrixSelection) => hasAxis(selection) && !selectedIds(cells, selection).length
 
@@ -33,8 +39,10 @@ export function pickVariants(cells: Cells, selection: MatrixSelection, ids: read
   const left = selectedIds(cells, next)
   if (!left.length) return emptySelection
   // A ticked colour or size whose last variant was taken out is no longer ticked, unless it is the only one (its axis would then narrow nothing).
+  const stays = new Set(left)
   for (const axis of axes) {
-    const kept = next[axis].filter(key => { const own = inHead(cells, axis, key); return !own.some(meets(next)) || own.some(cell => left.includes(cell.id)) })
+    const taken = meets(next)
+    const kept = next[axis].filter(key => { const own = inHead(cells, axis, key); return !own.some(taken) || own.some(cell => stays.has(cell.id)) })
     if (kept.length) next[axis] = kept
   }
   return next
@@ -55,22 +63,40 @@ export const tickAll = (cells: Cells, on: boolean): MatrixSelection => on ? { ..
 // a dash when some of it was taken out by hand. Not ticked: a dash when the other axis or a hand tick took some of its variants, full
 // only when a hand tick or Tümünü Seç completed it.
 export function headState(cells: Cells, selection: MatrixSelection, axis: Axis, key: string, whole = false): HeadState {
-  const own = inHead(cells, axis, key); const taken = own.filter(meets(selection)); const ticked = selection[axis].includes(key)
-  const target = ticked && !whole ? taken : own; const selected = selectedIds(target, selection).length
-  return selected === target.length && (whole || ticked || taken.length < own.length) ? 'on' : selected ? 'mixed' : 'off'
+  return headOf(inHead(cells, axis, key), selection[axis].includes(key), new Set(selectedIds(cells, selection)), meets(selection), whole)
+}
+function headOf(own: Cells, ticked: boolean, selected: ReadonlySet<string>, taken: (cell: SelectableCell) => boolean, whole: boolean): HeadState {
+  const takes = own.filter(taken)
+  const target = ticked && !whole ? takes : own; const on = target.filter(cell => selected.has(cell.id)).length
+  return on === target.length && (whole || ticked || takes.length < own.length) ? 'on' : on ? 'mixed' : 'off'
+}
+
+// The ticks of the variants a Kaydet has written go (owner, 2 Jan 2027: thirty variants priced and saved had to be unticked one by one before the
+// next ones). What is left ticked stays ticked as single variants: a colour or size still ticked beside hand-made exceptions would take the saved
+// ones back with the next tick of a colour or size.
+export function dropSaved(cells: Cells, selection: MatrixSelection, saved: ReadonlySet<string>): MatrixSelection {
+  const selected = selectedIds(cells, selection); const left = selected.filter(id => !saved.has(id))
+  return left.length === selected.length ? selection : { ...emptySelection, picks: left }
 }
 
 export function useMatrixSelection(cells: Cells) {
   const [state, setState] = useState(emptySelection)
-  const ids = selectedIds(cells, state)
+  const byHead = useMemo(() => {
+    const heads = { color: new Map<string, SelectableCell[]>(), size: new Map<string, SelectableCell[]>() }
+    for (const cell of cells) for (const axis of axes) { const own = heads[axis].get(cell[axis]); if (own) own.push(cell); else heads[axis].set(cell[axis], [cell]) }
+    return heads
+  }, [cells])
+  // Worked out once per tick, not at every key of the window.
+  const now = useMemo(() => { const ids = selectedIds(cells, state); return { ids, selected: new Set(ids), taken: meets(state) } }, [cells, state])
   return {
-    ids, selected: new Set(ids), nothing: hasAxis(state) && !ids.length,
-    head: (axis: Axis, key: string, whole = false) => headState(cells, state, axis, key, whole),
+    ids: now.ids, selected: now.selected, nothing: hasAxis(state) && !now.ids.length,
+    head: (axis: Axis, key: string, whole = false) => headOf(byHead[axis].get(key) ?? [], state[axis].includes(key), now.selected, now.taken, whole),
     clear: () => setState(emptySelection),
     axis: (axis: Axis, total: number): HeadState => !state[axis].length ? 'off' : state[axis].length === total ? 'on' : 'mixed',
     tickAxis: (axis: Axis, keys: readonly string[]) => setState(current => ({ ...current, [axis]: keys, hand: {} })),
     tickHead: (axis: Axis, key: string, on: boolean) => setState(current => tickHead(cells, current, axis, key, on)),
-    pick: (id: string, on: boolean) => setState(current => pickVariants(cells, current, [id], on))
+    pick: (id: string, on: boolean) => setState(current => pickVariants(cells, current, [id], on)),
+    dropSaved: (saved: ReadonlySet<string>) => setState(current => dropSaved(cells, current, saved))
   }
 }
 export type MatrixSelectionControl = ReturnType<typeof useMatrixSelection>

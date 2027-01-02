@@ -28,7 +28,9 @@ type Snapshot = { build: string; scope: string; savedAt: number; state: ReturnTy
 const isSession = (query: Pick<Query, 'queryKey'>) => query.queryKey[0] === 'me'
 // Answers that carry a waiting invitation's code: shown on the screen, never written to the browser's storage.
 const withCodes: readonly unknown[] = [queryKeys.managedUsers.root, queryKeys.platformTenant.root]
-const isKept = (query: Pick<Query, 'queryKey'>) => !isSession(query) && !withCodes.includes(query.queryKey[0])
+// A query whose answer is of no use after a reload, or far over the size kept, says so: it is never written out as text to find that out.
+export const notInSnapshot = { snapshot: false }
+const isKept = (query: Pick<Query, 'queryKey' | 'meta'>) => !isSession(query) && !withCodes.includes(query.queryKey[0]) && query.meta?.snapshot !== false
 
 // The running build: a deploy changes the main script's name, and an answer shaped for the old build is not reused.
 function currentBuild() {

@@ -22,6 +22,8 @@ export function draftedPrices(drafted: PriceTexts, saved: { listPrice?: number |
 
 // On a phone a whole price is shown without its ",00" so it fits a narrow cell (display only; the value is unchanged).
 const shortOnPhone = (text: string) => onPhoneScreen() ? text.replace(/,00$/, '') : text
+// The texts a column's boxes show for these prices, each once (a list not drawn whole measures its phone columns by them).
+export const shownPriceTexts = (prices: Iterable<number | null | undefined>) => [...new Set(prices)].flatMap(price => price == null ? [] : shortOnPhone(formatPriceField(price)))
 type QuickPriceInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'> & { value: string; onValue: (value: string) => void } & Record<string, unknown>
 // A value box peeks while it is focused (owner, 17 Dec 2026): the box is empty and shows its value faded as the placeholder, so typing starts a fresh value;
 // leaving it untouched keeps the old value and records nothing.

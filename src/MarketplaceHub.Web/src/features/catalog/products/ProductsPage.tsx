@@ -41,14 +41,14 @@ import { ProductTransferDialog } from './ProductTransferDialog'
 import { ModelCodeCopy } from './ModelCodeCopy'
 import { productGroupImage } from './product-group-image'
 import { productDeleteJobNote, productDeleteListing, productDeleteMoreText, productDeleteResultMessage, type ProductDeleteResponse } from './product-delete-text'
-import { loadQuickEditProducts } from './quick-edit-products'
+import { readQuickEditCards } from './quick-edit-read'
 import { PlatformSaleMark } from './PlatformSaleMark'
 import { openSaleRequest, saleChoices, saleRequestLine } from './sale-request'
 import type { SaleIntent } from './ProductSaleFlow'
 import { linkWaitMinutes } from './link-wait'
 import { useSaleIntent } from './use-sale-intent'
 import { useStableHandlers } from '../../../shared/use-stable-handlers'
-import { bulkSelectionContext } from './bulk-selection'
+import { bulkSelectionContext, bulkUpdateMenu } from './bulk-selection'
 import { bulkPlatformUpdateMenuState } from './bulk-platform-update'
 import { isProductUpdateConnection } from '../platform-update-targets'
 import { ProductVariantCell } from './ProductVariantCell'
@@ -82,7 +82,8 @@ import { ProductTagFilterField, TagSelectAllLink } from './ProductTagFilterField
 import { appendTagParams } from './product-tags'
 import { ListEmptyState } from '../../../shared/components/EmptyState'
 import { connectionQueries, queryKeys } from '../../../shared/api/query-keys'
-import { groupByFamily, productFamilyKey } from './product-family-key'
+import { notInSnapshot } from '../../../shared/query-snapshot'
+import { groupByFamily } from './product-family-key'
 import { productStatusOptions, productStatusTabs, productStockOptions } from './product-list-filter-options'
 
 const productSortValues = productCatalogSortOptions.map(option => option[0])
@@ -370,14 +371,14 @@ export function ProductsPage() {
   // While the quick edit is open its products are read by id, once a model (loadQuickEditProducts): its saves refresh ['products'], which
   // covers this query, so every cell works on the latest versions. The page's copies show until the first answer.
   const quickEditIds = quickEdit?.productIds ?? []
-  // Product, not ApiAnswer<'getProductsById'>: the card type the editor shares says a variant's options and mediaUrls are
-  // absent or set (?:), where GET /products/{id} writes null; every read of them uses ?. or ??.
-  const quickEditQuery = useQuery({ queryKey: queryKeys.products('by-ids', quickEditIds), queryFn: ({ signal }) => loadQuickEditProducts(quickEditIds, id => hubApi<Product>(`/products/${id}`, { cache: 'no-store', signal }), pageCopyOf, id => productFamilyKey(pageCopyOf(id), id)), enabled: quickEditIds.length > 0, staleTime: 0, gcTime: 0 })
+  // Megabytes for 2.000 variants: never kept for a reload (the window is gone then), and not compared field by field with the last read.
+  const quickEditQuery = useQuery({ queryKey: queryKeys.products('by-ids', quickEditIds), queryFn: ({ signal }) => readQuickEditCards(quickEditIds, signal, pageCopyOf), enabled: quickEditIds.length > 0, staleTime: 0, gcTime: 0, structuralSharing: false, meta: notInSnapshot })
   // The page's copies as one array per change of the window, the list or the cache, not a new one on every render of this
   // page: the window lays out its matrix again whenever its products array changes (quickEditLayout).
   const quickEditPageCopies = useMemo(() => (quickEdit?.productIds ?? []).map(id => products.find(product => product.id === id) ?? selectedProductCache[id]).filter((product): product is Product => Boolean(product)), [products, quickEdit, selectedProductCache])
   const quickEditProducts = quickEdit ? quickEditQuery.data ?? quickEditPageCopies : []
-  const selectedProductCardCount = useMemo(() => productRowsAsCards(Object.values(selectedProductCache)).length, [selectedProductCache])
+  const selectedRecords = useMemo(() => Object.values(selectedProductCache), [selectedProductCache])
+  const selectedProductCardCount = useMemo(() => productRowsAsCards(selectedRecords).length, [selectedRecords])
   const nextPageCursor = query.data?.nextCursor ?? null
   const productListRef = useRef<HTMLDivElement>(null); useLayoutEffect(keepVariantTip)
   const productPagerRef = useRef<HTMLElement>(null)
@@ -742,10 +743,11 @@ export function ProductsPage() {
     editStock: () => target.scope === 'filter' ? setFilterEdit({ target, mode: 'stock' }) : setQuickEdit({ productIds: target.ids, mode: 'stock' }), assignField: () => setBulkFieldTarget(target),
     activate: () => requestBulkStatus(target, 'ACTIVE'), archive: () => requestBulkStatus(target, 'ARCHIVED'), remove: () => { if (target.scope === 'selection') bulkDeleteProducts() },
     updateSale: () => openSale({ productIds: target.ids, scope: target.scope }) })
-  const selectionTarget: BulkTarget = { scope: 'selection', ids: selectedProductIds, cardCount: selectedProductCardCount, records: Object.values(selectedProductCache) }
+  const selectionTarget: BulkTarget = { scope: 'selection', ids: selectedProductIds, cardCount: selectedProductCardCount, records: selectedRecords }
+  const updateMenu = useMemo(() => bulkUpdateMenu(selectedRecords, connectionsQuery.data?.items ?? []), [selectedRecords, connectionsQuery.data])
   // The selection bar's actions (bulk-actions.ts, ProductSelectionBar.tsx) read the selection and call the old Toplu İşlemler menu's handlers.
   const bulkContext = bulkSelectionContext({ ids: selectedProductIds, cardCount: selectedProductCardCount, elevatedDenied: lacksElevatedRole, deleteDenied: bulkDeleteDenied,
-    records: selectionTarget.records, connections: connectionsQuery.data?.items ?? [], activate: bulkActivatePlan, archive: bulkArchivePlan }, openFor(selectionTarget))
+    records: selectedRecords, updateMenu, activate: bulkActivatePlan, archive: bulkArchivePlan }, openFor(selectionTarget))
   return <section className="content f3 rr rr-products">{confirmImportDialog}{saleIntent && <Suspense fallback={null}><ProductSaleFlow key={saleIntent.press} intent={saleIntent} refresh={refresh} onDone={() => closeSale(saleIntent)} /></Suspense>}
     <div className="rr-ph"><div><div className="rr-crumb">Katalog</div><h1>Ürünler</h1></div><div className="rr-acts"><button data-write type="button" className="rr-btn" onClick={() => setTransferOpen(true)} aria-haspopup="dialog"><RrIcon name="export" /><span className="rr-lbl-long">İçe / Dışa Aktar</span><span className="rr-lbl-short">Excel</span></button><button data-write type="button" className="rr-btn" onClick={openProductImport}><RrIcon name="import" /><span className="rr-lbl-long">Platformdan Ürün Çek</span><span className="rr-lbl-short">Ürün Çek</span></button><Link data-write className="rr-btn rr-primary" to="/products/new"><RrIcon name="plus" /><span className="rr-lbl-long">Yeni Ürün Ekle</span><span className="rr-lbl-short">Yeni Ürün</span></Link></div></div>
     <div className="rr-metrics rr-metrics-6"><article title="Katalogdaki renk kartı sayısı"><CardBackgroundIcon name="products" /><small>Toplam Ürün</small><strong><CountUp value={metric(summaryQuery.data?.totalCount)} /></strong></article><article title="Tüm varyantların stok toplamı"><CardBackgroundIcon name="layers" /><small>Stok Adedi</small><strong><CountUp value={metric(summaryQuery.data?.totalUnits)} /></strong></article><article title="Satışa açık renk kartı sayısı"><CardBackgroundIcon name="circleCheck" /><small>Aktif Ürün</small><strong><CountUp value={metric(summaryQuery.data?.activeCount)} /></strong></article><article title="Taslak kartı olan model sayısı"><CardBackgroundIcon name="packagePen" /><small>Taslak Ürün</small><strong><CountUp value={metric(draftCountQuery.data?.totalCount ?? undefined, draftCountQuery)} /></strong></article><article className={outOfStock > 0 ? 'rr-bad' : undefined} title="Tüm varyantları tükenen renk kartı sayısı"><CardBackgroundIcon name="shirtX" tone={toneAbove(outOfStock, 'bad')} /><small>Stoksuz Ürün</small><strong><CountUp value={metric(summaryQuery.data?.outOfStockCount)} /></strong></article><button type="button" className={lowStock > 0 ? 'rr-metric-btn rr-warn' : 'rr-metric-btn'} onClick={() => setLowStockOpen(true)} aria-haspopup="dialog" title="Stoğu azalan renk kartı sayısı"><CardBackgroundIcon name="alertTriangle" tone={toneAbove(lowStock, 'warn')} /><small>Düşük Stok</small><strong><CountUp value={metric(summaryQuery.data?.lowStockCount)} /></strong></button></div>
