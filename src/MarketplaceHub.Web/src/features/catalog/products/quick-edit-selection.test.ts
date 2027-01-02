@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { emptySelection, headState, pickVariants, selectedIds, selectsNothing, tickAll, tickHead, type MatrixSelection, type SelectableCell } from './quick-edit-selection'
+import { dropSaved, emptySelection, headState, pickVariants, selectedIds, selectsNothing, tickAll, tickHead, type MatrixSelection, type SelectableCell } from './quick-edit-selection'
 
 // Bordo, Gri and Haki in L, XL and 4XL; Kahve has no 4XL.
 const cells: SelectableCell[] = ['Bordo', 'Gri', 'Haki', 'Kahve'].flatMap(color => ['L', 'XL', '4XL'].filter(size => color !== 'Kahve' || size !== '4XL').map(size => ({ id: `${color}-${size}`, color, size })))
@@ -107,5 +107,18 @@ describe('the colour × size selection', () => {
 
   it('a variant ticked by hand before any colour or size stays with what is ticked next', () => {
     expect(ids(run(pick('Haki-XL'), color('Bordo'), size('L')))).toEqual(['Bordo-L', 'Haki-XL'])
+  })
+
+  it('lets go of the saved variants and keeps the rest as single ticks', () => {
+    const all = cells.map(cell => cell.id)
+    const everything = tickAll(cells, true)
+    expect(dropSaved(cells, everything, new Set(all))).toEqual(emptySelection)
+    expect(dropSaved(cells, everything, new Set())).toBe(everything)
+    const colour = tickHead(cells, emptySelection, 'color', cells[0].color, true); const own = selectedIds(cells, colour)
+    const left = dropSaved(cells, colour, new Set([own[0], 'not ticked']))
+    expect(selectedIds(cells, left)).toEqual(own.slice(1))
+    // The next size ticked adds to them; the saved one stays out unless the size takes it.
+    const other = cells.find(cell => cell.size !== cells[0].size)!.size
+    expect(selectedIds(cells, tickHead(cells, left, 'size', other, true))).not.toContain(own[0])
   })
 })
