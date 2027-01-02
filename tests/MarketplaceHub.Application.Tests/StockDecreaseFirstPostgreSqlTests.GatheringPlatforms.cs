@@ -101,6 +101,31 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
         Assert.Empty(await DispatchesAsync(store, "superseded"));
     }
 
+    // The store's writes closed while the send was under way: no send of their own can be queued, so none is promised and the refusal stands.
+    [PostgreSqlTheory]
+    [InlineData("TRENDYOL")]
+    [InlineData("N11")]
+    public async Task AGatheredRequestRefusedAfterTheWritesClosed_KeepsItsRefusal(string platform)
+    {
+        var (store, _, send) = await GatheredAsync(platform);
+
+        var result = await AnswerAsync(send, Takes, null, "REJECTED", beforeAnswer: () => CloseWritesAsync(store));
+
+        Assert.Equal("PRICE_INVENTORY_REJECTED", result.ErrorCode);
+        Assert.Empty(await DispatchesAsync(store, "superseded"));
+    }
+
+    // A closed write switch is no line's fault, also where the adapter names it a Validation error.
+    [PostgreSqlFact]
+    public async Task AGatheredSendMeetingAClosedSwitch_IsNotSplit()
+    {
+        var (store, _, send) = await GatheredAsync("N11");
+
+        Assert.Equal("N11_EXTERNAL_WRITES_DISABLED", (await RunAsync(send, Refuses(AdapterErrorClass.Validation, "N11_EXTERNAL_WRITES_DISABLED"))).Result.ErrorCode);
+
+        Assert.Empty(await DispatchesAsync(store, "superseded"));
+    }
+
     // Shopify takes the lines one by one: of a send cut off part-way the lines written stay written, the others go by themselves at once,
     // without a problem record.
     [PostgreSqlFact]
@@ -125,8 +150,11 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
 
         var result = await AnswerAsync(send, Takes, line => line.OfferId == store.Offer.Id ? Line("HEPSIBURADA", line, false) : null, unlistedUnconfirmed: true);
 
-        Assert.False(result.Succeeded);
+        Assert.Equal("PRICE_INVENTORY_PARTIAL_FAILURE", result.ErrorCode);
+        Assert.Contains("2 satır tek tek gönderilecek, 1 satır uygulanmadı", result.ErrorSummary);
         await using var db = database.CreateContext();
+        // Left out of a failed upload is not proof that it did not go: the row says so, and the old value is no longer taken as confirmed.
+        Assert.Equal(2, await db.PriceStockSendLogs.CountAsync(x => x.ConnectionId == store.Connection.Id && x.OfferId != store.Offer.Id && x.ErrorCode == "PRICE_INVENTORY_UPLOAD_FAILED"));
         Assert.Equal(1, await db.OperationalIssues.CountAsync(x => x.TenantId == store.Tenant.Id));
         var own = await DispatchesAsync(store, "superseded");
         Assert.Equal(2, own.Count);
@@ -190,7 +218,7 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
 
     private static AdapterResult<RemoteOperationRef> Takes() => AdapterResult<RemoteOperationRef>.Success(new("op-1", "PRICE_INVENTORY", DateTimeOffset.UtcNow));
 
-    private static Func<AdapterResult<RemoteOperationRef>> Refuses(AdapterErrorClass error) => () => AdapterResult<RemoteOperationRef>.Failure(new(error, "GOLDEN_REFUSED", "Pazaryeri isteği reddetti.", 400, null, null));
+    private static Func<AdapterResult<RemoteOperationRef>> Refuses(AdapterErrorClass error, string code = "GOLDEN_REFUSED") => () => AdapterResult<RemoteOperationRef>.Failure(new(error, code, "Pazaryeri isteği reddetti.", 400, null, null));
 
     // One line of an answer as the marketplace names it; Hepsiburada names the refused ones alone.
     private static RemoteOperationLine? Line(string platform, PriceInventoryPushLine line, bool taken) => platform == "HEPSIBURADA"
@@ -207,13 +235,21 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
     }
 
     // The send, then its answer.
-    private async Task<JobExecutionResult> AnswerAsync(IntegrationJob send, Func<AdapterResult<RemoteOperationRef>> submit, Func<PriceInventoryPushLine, RemoteOperationLine?>? answer, string status = "COMPLETED", bool unlistedUnconfirmed = false)
+    private async Task<JobExecutionResult> AnswerAsync(IntegrationJob send, Func<AdapterResult<RemoteOperationRef>> submit, Func<PriceInventoryPushLine, RemoteOperationLine?>? answer, string status = "COMPLETED", bool unlistedUnconfirmed = false,
+        Func<Task>? beforeAnswer = null)
     {
         var (submitted, port) = await RunAsync(send, submit);
         Assert.Equal("PRICE_INVENTORY_BATCH_PENDING", submitted.ErrorCode);
         var lines = Payload(send.PayloadJson).Lines.Select(line => answer?.Invoke(line)).OfType<RemoteOperationLine>().ToList();
         port.Answers["products.GetOperation"] = _ => AdapterResult<RemoteOperationStatus>.Success(new("op-1", status, lines, UnlistedLinesUnconfirmed: unlistedUnconfirmed));
+        if (beforeAnswer is not null) await beforeAnswer();
         return (await RunAsync(send, submit, port)).Result;
+    }
+
+    private async Task CloseWritesAsync(Store store)
+    {
+        await using var db = database.CreateContext();
+        await db.PlatformConnections.Where(x => x.Id == store.Connection.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SettingsJson, "{\"ExternalWritesEnabled\":false}"));
     }
 
     private async Task EndAsync(IntegrationJob send)

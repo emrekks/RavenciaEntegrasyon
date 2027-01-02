@@ -152,44 +152,56 @@ internal sealed class PriceSendGathering(
     // Lines of a gathered send that did not go although the marketplace did not refuse them (Pazarama's split ended before them, their part
     // met a passing error, or the request was refused whole, which names no line): each goes by itself. Queued like a late answer's correction (StockProjectionOutbox.EnqueueSupersededAsync), in
     // the caller's save: never gathered again, under the connection's switches and the order read wait, with what the marks say is due.
-    public Task LeaveToOwnSendsAsync(Guid tenantId, Guid connectionId, Guid jobId, IReadOnlyCollection<Guid> variantIds, CancellationToken cancellationToken) =>
-        variantIds.Count == 0 ? Task.CompletedTask : StockProjectionOutbox.EnqueueSupersededAsync(db, tenantId, connectionId, jobId, variantIds, timeProvider.GetUtcNow(), cancellationToken);
+    // Answers how many were queued: 0 when the store's automatic sends were closed meanwhile, so nothing says they go.
+    public async Task<int> LeaveToOwnSendsAsync(Guid tenantId, Guid connectionId, Guid jobId, IReadOnlyCollection<Guid> variantIds, CancellationToken cancellationToken) =>
+        variantIds.Count == 0 ? 0 : await StockProjectionOutbox.EnqueueSupersededAsync(db, tenantId, connectionId, jobId, variantIds, timeProvider.GetUtcNow(), cancellationToken);
 
-    // A gathered send refused whole (RefusedOverItsLines): no line is refused or marked sent, each goes by itself.
-    public async Task<JobExecutionResult> LeaveWholeAsync(Guid tenantId, Guid jobId, PriceInventoryJobPayload payload, CancellationToken cancellationToken)
+    // A gathered send refused whole over its lines: no line is refused or marked sent, each goes by itself; the caller saves. Null: the
+    // refusal stands as it is, also when no send of their own could be queued.
+    public async Task<JobExecutionResult?> LeaveWholeAsync(Guid tenantId, Guid jobId, PriceInventoryJobPayload payload, AdapterError? refusal, CancellationToken cancellationToken)
     {
-        await LeaveToOwnSendsAsync(tenantId, payload.ConnectionId, jobId, payload.GatheredVariantIds!, cancellationToken);
-        await db.SaveChangesAsync(cancellationToken);
-        return JobExecutionResult.SuccessWithNote(LeftToOwnSendCode, $"Pazaryeri toplu isteği bütünüyle geri çevirdi; {payload.Lines.Count} satır tek tek gönderilecek.");
+        if (!RefusedOverItsLines(payload, refusal)) return null;
+        var queued = await LeaveToOwnSendsAsync(tenantId, payload.ConnectionId, jobId, payload.GatheredVariantIds!, cancellationToken);
+        return queued == 0 ? null : JobExecutionResult.SuccessWithNote(LeftToOwnSendCode, $"Pazaryeri toplu isteği bütünüyle geri çevirdi; {queued} varyant tek tek gönderilecek.");
     }
 
-    // The same when the refusal came as the batch's answer: its logged lines are settled first. Null: the refusal stands as it is.
+    // The same when the refusal came as the batch's answer: its logged lines are settled and saved here.
     public async Task<JobExecutionResult?> LeaveRejectedAsync(Guid tenantId, Guid jobId, PriceInventoryJobPayload payload, CancellationToken cancellationToken)
     {
-        if (!RefusedOverItsLines(payload, null)) return null;
+        if (await LeaveWholeAsync(tenantId, jobId, payload, null, cancellationToken) is not { } left) return null;
         await PriceStockSendLogRecorder.SettleAllAsync(db, tenantId, jobId, payload.ExternalOperationId!, PriceStockSendResults.Failed, PriceStockService.NotSentRowCode, LeftToOwnSendNote, timeProvider.GetUtcNow(), cancellationToken);
-        return await LeaveWholeAsync(tenantId, jobId, payload, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+        return left;
     }
 
     // A line of a gathered send that got no answer of its own goes by itself instead of waiting, with a problem record, for the next send.
-    public static bool LeftToItsOwnSend(PriceInventoryJobPayload payload, PendingSendLog sendLog, PriceInventoryPushLine line, List<Guid> left)
+    // notReached: the marketplace never got it. Otherwise (a failed upload that leaves it out) it may hold the new value all the same, so
+    // the old one is no longer taken as confirmed.
+    public static bool LeftToItsOwnSend(PriceInventoryJobPayload payload, PendingSendLog sendLog, PriceInventoryPushLine line, List<Guid> left, bool notReached)
     {
         if (payload.GatheredVariantIds is null) return false;
         left.Add(line.VariantId);
-        SettleLeft(sendLog, line);
+        if (notReached) SettleLeft(sendLog, line);
+        else sendLog.Settle(line, PriceStockSendResults.Failed, "PRICE_INVENTORY_UPLOAD_FAILED", "Toplu yükleme başarısız döndü ve bu satırın sonucunu vermedi; fiyatı ve stoğu kendi gönderimiyle yeniden gidecek.");
         return true;
     }
 
     public static void SettleLeft(PendingSendLog sendLog, PriceInventoryPushLine line) => sendLog.Settle(line, PriceStockSendResults.Failed, PriceStockService.NotSentRowCode, LeftToOwnSendNote);
 
     // Whether a refusal of the whole request speaks of a gathered send's lines: one of them may be bad, and alone it gets its own refusal
-    // while the others go. A refused sign-in, a closed switch and the like would meet every line the same way and stand as they are.
+    // while the others go. A refused sign-in, a closed write switch (some adapters name it a Validation error) and the like would meet
+    // every line the same way and stand as they are.
     public static bool RefusedOverItsLines(PriceInventoryJobPayload payload, AdapterError? refusal) =>
-        payload is { GatheredVariantIds: not null, Lines.Count: > 1 } && refusal is null or { Class: AdapterErrorClass.Validation };
+        payload is { GatheredVariantIds: not null, Lines.Count: > 1 } && (refusal is null || refusal.Class == AdapterErrorClass.Validation && !refusal.Code.EndsWith("EXTERNAL_WRITES_DISABLED", StringComparison.Ordinal));
 
-    // A send cut off part-way or failed as a whole: what went and what goes by itself.
-    public static JobExecutionResult? LeftNote(int taken, int left) => left == 0 ? null
-        : JobExecutionResult.SuccessWithNote(LeftToOwnSendCode, $"Toplu gönderim tamamlanmadı: {taken} satır gitti, {left} satır tek tek gönderilecek.");
+    // A send cut off part-way or failed as a whole: what went, what goes by itself, what was refused and what waits for the next send.
+    public static JobExecutionResult? LeftNote(int taken, int left, int refused, int waiting, string? operationId)
+    {
+        if (left == 0) return null;
+        var summary = $"Toplu gönderim tamamlanmadı: {taken} satır gitti, {left} satır tek tek gönderilecek"
+            + (refused > 0 ? $", {refused} satır uygulanmadı" : "") + (waiting > 0 ? $", {waiting} satır sonraki gönderimde yeniden gidecek" : "") + ".";
+        return refused == 0 ? JobExecutionResult.SuccessWithNote(LeftToOwnSendCode, summary) : JobExecutionResult.ManualReview("PRICE_INVENTORY_PARTIAL_FAILURE", summary, operationId);
+    }
 
     // How a send whose refused lines were told apart ended, with its counts: the trace of the split on the job.
     public static JobExecutionResult IsolatedResult(int taken, int refused, int left, string? operationId)

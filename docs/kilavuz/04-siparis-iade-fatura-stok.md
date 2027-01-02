@@ -885,11 +885,13 @@ Hareketleri (3.14).
   satır kendi gönderimine bırakılır (`PriceSendGathering.cs` › `RefreshAsync`).
   Trendyol, Hepsiburada, N11 ya da Shopify toplu isteği satır göstermeden bütünüyle reddederse hiçbir satır reddedilmiş ya da gönderilmiş yazılmaz, sorun kaydı açılmaz;
   her satır kendi gönderimiyle yeniden gider, gerçekten bozuk satır reddini orada alır (`PriceSendGathering.cs` › `RefusedOverItsLines`). Yarıda kesilen Shopify gönderiminin
-  ulaşmadığı ve başarısız dönen Hepsiburada yüklemesinin adını vermediği satırlar da kendi gönderimine kalır. Oturum ya da yetki reddi satırlarla ilgili değildir, bölünmez.
+  ulaşmadığı ve başarısız dönen Hepsiburada yüklemesinin adını vermediği satırlar da kendi gönderimine kalır. Adı verilmeyen satır Hepsiburada'ya ulaşmış olabilir, bu yüzden eski
+  fiyatı artık onaylı sayılmaz. Oturum, yetki ya da kapalı yazma anahtarı reddi satırlarla ilgili değildir, bölünmez. Mağazanın otomatik gönderimi bu arada kapandıysa ret olduğu gibi kalır.
   Pazarama toplu isteği bütünüyle reddederse istek ikiye bölünerek yeniden gönderilir, sağlam satırlar gider, yalnız tek başına da
   reddedilen satır ret ve sorun kaydı alır. Bölme sınırına takılan satır reddedilmiş yazılmaz, kendi gönderimiyle yeniden gider (`PriceSendGathering.cs` › `LeaveToOwnSendsAsync`).
   Pazarama birden çok satırlık fiyat ya da stok listesinden hiçbir satırı almadıysa ret satırların değil isteğin sayılır: tek başına kalan satırlar da reddedilmiş ya da gönderilmiş
   yazılmaz, sorun kaydı açılmaz, hepsi kendi gönderimine bırakılır; gerçekten bozuk satır reddini orada alır (`PazaramaPriceStockPush.cs` › `LeaveAllUnsent`).
+  Pazarama'nın bölünmeden dönen doğrulama reddinde de satırlar aynı biçimde kendi gönderimine bırakılır.
   Bölme bir gönderimde en çok 24 ek istektir ("değer zaten aynı" bölmesi de bu sınırdadır; `PazaramaPriceStockPush.cs` › `MaxSplitRequests`). Bölme sürerken mağazanın öteki
   gönderimleri, satış düşüşü de, bekler. Hesapla (istek arası 12,5 sn): 500 satırda bir bozuk satır yaklaşık 22 istek, 4,6 dakika; en çok 26 istek, 5,4 dakika. Bölmenin her adımı
   sunucu günlüğüne "Pazarama toplu istek bölünüyor", sonu süresiyle "bölmesi bitti" diye yazılır; İşlem Takibi'nde iş "Pazarama toplu istek bölündü" özetiyle biter. Toplu gönderim bitmeden içindeki ürün silinemez; Pazarama'nın yanıtı 8 saate kadar beklenebilir (`PriceInventorySendPolicy.cs` › `PollDeadline`).

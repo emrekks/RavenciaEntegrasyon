@@ -365,11 +365,11 @@ internal sealed partial class PriceStockService
             var refusal = JobExecutionResult.FromAdapterError(submit.Error!);
             if (!IsRepeatRequestRefusal(submit.Error!) && refusal.Kind != JobCompletionKind.Retry)
             {
-                var left = PriceSendGathering.RefusedOverItsLines(payload, submit.Error);
+                var left = await Gathering(tenantId, cancellationToken).LeaveWholeAsync(tenantId, job.Id, payload, submit.Error, cancellationToken);
                 await DropUnclearSendRowsAsync(tenantId, job.Id, cancellationToken);
                 await PriceStockSendLogRecorder.AddAsync(db, tenantId, connectionId, connection.PlatformCode, job, payload, submit.Error!.RemoteRequestId, timeProvider.GetUtcNow(), PriceStockSendResults.Failed,
-                    left ? NotSentRowCode : submit.Error.Code, left ? PriceSendGathering.LeftToOwnSendNote : submit.Error.SafeMessage, cancellationToken);
-                if (left) return await Gathering(tenantId, cancellationToken).LeaveWholeAsync(tenantId, job.Id, payload, cancellationToken);
+                    left is null ? submit.Error.Code : NotSentRowCode, left is null ? submit.Error.SafeMessage : PriceSendGathering.LeftToOwnSendNote, cancellationToken);
+                refusal = left ?? refusal;
             }
             await db.SaveChangesAsync(cancellationToken);
             // Trendyol (15 minutes) and PTT AVM (five) refuse a request identical to one they took a moment ago. When
@@ -576,7 +576,7 @@ internal sealed partial class PriceStockService
             var halfUnconfirmed = operation.Value.UnconfirmedPart == (line.PriceOmitted ? RemoteOperationParts.StockOnly : RemoteOperationParts.Priced);
             if (!found.Found && (operation.Value.UnlistedLinesUnconfirmed || halfUnconfirmed))
             {
-                if (PriceSendGathering.LeftToItsOwnSend(payload, sendLog, line, left)) continue;
+                if (PriceSendGathering.LeftToItsOwnSend(payload, sendLog, line, left, notReached: false)) continue;
                 failed++;
                 var unconfirmed = $"Pazar yeri fiyat-stok yüklemesi başarısız döndü ve {line.Barcode} için satır sonucu vermedi; gönderilmiş sayılmadı.";
                 await RecordIssue(tenantId, $"price-inventory:{connectionId}:{line.Barcode}:PRICE_INVENTORY_UPLOAD_FAILED", "PRICE_INVENTORY_UPLOAD_FAILED", unconfirmed, cancellationToken);
@@ -590,7 +590,7 @@ internal sealed partial class PriceStockService
             // cut that never passes (a lasting refusal) is in Sorunlar instead of hiding behind a succeeded job.
             if (found.Found && found.Remote!.Retryable && string.Equals(found.Remote.Status, NotSentLineStatus, StringComparison.Ordinal))
             {
-                if (PriceSendGathering.LeftToItsOwnSend(payload, sendLog, line, left)) continue;
+                if (PriceSendGathering.LeftToItsOwnSend(payload, sendLog, line, left, notReached: true)) continue;
                 notSent++;
                 sendLog.Settle(line, PriceStockSendResults.Failed, NotSentRowCode, "Gönderim yarıda kesildi; bu satır pazaryerine gönderilmedi, aynı değerler sonraki gönderimde yeniden gidecek.");
                 await RecordNotSentIssueAsync(tenantId, connectionId, line,
@@ -702,7 +702,8 @@ internal sealed partial class PriceStockService
                     $"Pazar yeri fiyat-stok satırı reddedildi: {line.Barcode}{(found.Remote.Status is { Length: > 0 } reason && !string.Equals(reason, "FAIL", StringComparison.OrdinalIgnoreCase) ? " — " + reason : "")}.", cancellationToken);
             }
         }
-        await Gathering(tenantId, cancellationToken).LeaveToOwnSendsAsync(tenantId, connectionId, sync.Job.Id, left, cancellationToken);
+        // None queued (the store's sends were closed meanwhile): they wait for the next send, as a single send's would.
+        if (await Gathering(tenantId, cancellationToken).LeaveToOwnSendsAsync(tenantId, connectionId, sync.Job.Id, left, cancellationToken) == 0) (notSent, left) = (notSent + left.Count, []);
         return await SettlePolledAnswer(sync, success, failed, superseded, uncertain, notSent, left.Count, stockOnly, priceWritten, movedMarks, confirmedOffers, unknownCodes, confirmedCodes, succeededVariants, stockThrough, cancellationToken);
 
         // The line's price is the marketplace's while its stock is not: the price mark moves on where it still names the price the line carried.
@@ -739,7 +740,8 @@ internal sealed partial class PriceStockService
         // PTT AVM: a product sent with its changed variants alone is checked on PTT AVM when due (PttAvmPartialVariantPolicy).
         var partialOutcome = isPttAvm ? await SettlePttAvmPartialAsync(tenantId, connectionId, job, payload, succeededVariants, pttAvmAfter, correlationId, cancellationToken) : null;
         var result = uncertain > 0 ? UncertainLinesResult(uncertain, failed, payload.ExternalOperationId)
-            : failed == 0 ? NotSentNote(notSent) ?? PriceSendGathering.LeftNote(success, left) ?? SupersededNote(superseded) ?? JobExecutionResult.Success()
+            : PriceSendGathering.LeftNote(success, left, failed, notSent, payload.ExternalOperationId) is { } leftNote ? leftNote
+            : failed == 0 ? NotSentNote(notSent) ?? SupersededNote(superseded) ?? JobExecutionResult.Success()
             : success == 0 && priceWritten == 0 ? RefusedBatchResult(failed, stockOnly, payload.ExternalOperationId)
             : JobExecutionResult.ManualReview("PRICE_INVENTORY_PARTIAL_FAILURE", "Pazaryeri fiyat-stok gönderiminin bir kısmı uygulanmadı.", payload.ExternalOperationId);
         return PttAvmReadFallbackNote(CombinePttAvmPartialOutcome(result, partialOutcome), payload.PttAvmReadFallbacks);

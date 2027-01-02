@@ -74,10 +74,11 @@ internal static class StockProjectionOutbox
     // freshness gate again (decision C) and builds from the marks as they are then, so a value taken meanwhile goes nowhere.
     // lowered: the variants of variantIds whose stock is now less than the late answer carried (a decrease; null: none). Such a
     // correction takes the place of what lowered the stock: a sale's when an order took units after the stale send was queued.
-    public static async Task EnqueueSupersededAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid polledJobId, IReadOnlyCollection<Guid> variantIds, DateTimeOffset now, CancellationToken cancellationToken,
+    // Answers how many variants have a dispatch for it now: 0 when the connection or its writes are closed.
+    public static async Task<int> EnqueueSupersededAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid polledJobId, IReadOnlyCollection<Guid> variantIds, DateTimeOffset now, CancellationToken cancellationToken,
         IReadOnlyCollection<Guid>? lowered = null)
     {
-        if (variantIds.Count == 0) return;
+        if (variantIds.Count == 0) return 0;
         var operational = await db.PlatformConnections.AsNoTracking()
             .AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && (x.Status == "ACTIVE" || x.Status == "VERIFIED"), cancellationToken);
         var rows = operational ? await AutomaticPriceStockWrites.OpenConnectionRowsAsync(db, tenantId, [connectionId], cancellationToken) : ([], [], []);
@@ -85,7 +86,7 @@ internal static class StockProjectionOutbox
         if (operational)
             supersededOpen = WriteGateDecision.DecideLoaded(WriteGateLog.Of(db), WriteGateSwitches.Of(db), WriteGateFamily.ChangeEnqueue, "StockProjectionOutbox.EnqueueSupersededAsync", WriteGateStage.ChangeEnqueue, tenantId,
                 [connectionId], rows.Open, rows.Connections, rows.Policies, globalWrites: false).Contains(connectionId);
-        if (!supersededOpen) return;
+        if (!supersededOpen) return 0;
         var ids = variantIds.Distinct().ToArray();
         var active = await db.ChannelOffers.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && ids.Contains(x.VariantId) && x.Status == "ACTIVE")
@@ -97,6 +98,7 @@ internal static class StockProjectionOutbox
                 !decreases.Contains(variantId) ? StockSendTier.PriceOrIncrease : sold.Contains(variantId) ? StockSendTier.Sale : StockSendTier.Decrease))
             .ToList();
         await AddDispatchesAsync(db, tenantId, targets, now, cancellationToken);
+        return targets.Count;
     }
 
     // The correlation id of a variant's dispatch, which the send it makes carries on.
