@@ -238,7 +238,7 @@ describe('full stock flow row state', () => {
       now
     )).toMatchObject({
       label: 'Fiyatı Kontrol Edin',
-      detail: '12 teklifin fiyatı pazaryerindekinden çok farklı. Kontrol bu ürünleri göndermedi, ötekiler gitti; stok değişince bunlar da gidebilir.'
+      detail: '12 teklifin fiyatı pazaryerindekinden çok farklı. Kontrol yalnız bu ürünleri göndermedi; stok değişince bunlar da gidebilir.'
     })
   })
 

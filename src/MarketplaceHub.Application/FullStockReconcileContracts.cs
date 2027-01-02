@@ -293,8 +293,8 @@ public static class FullStockReconcilePolicy
             + $"{(item.List ? "liste fiyatı " : "")}pazaryerinde {(item.Before is { } before ? $"{TurkishNumber.Amount(before)} TL" : "yok")}, panelde {TurkishNumber.Amount(item.Price)} TL").ToList();
         if (count > items.Count) lines.Add($"ve {Tr(count - items.Count)} seçenek daha");
         return $"{store} mağazasında {Tr(count)} seçeneğin panel fiyatı pazaryerindekinin yarısından az ya da iki katından çok. "
-            + (ptt ? "Kontrol bu ürünleri göndermedi, ötekiler gitti. Ürünün stoğu değişince panel fiyatıyla birlikte gidebilir. "
-                : "Kontrol bu fiyatları göndermedi; stoklar ve öteki fiyatlar gitti. Seçeneğin stoğu değişince (örneğin bir satışta) panel fiyatı da gidebilir. ")
+            + (ptt ? "Kontrol yalnız bu ürünleri göndermiyor. Ürünün stoğu değişince panel fiyatıyla birlikte gidebilir. "
+                : "Kontrol yalnız bu fiyatları göndermiyor, stoklar gidiyor. Seçeneğin stoğu değişince (örneğin bir satışta) panel fiyatı da gidebilir. ")
             + string.Join("; ", lines) + ". Fiyat yanlışsa beklemeden panelde düzeltin; doğruysa ürünü Platformlarda Güncelle ile gönderin.";
     }
     public static bool PriceGuardTrips(int changes, double largestShare, int limit, double maxShare) => changes > limit || largestShare > maxShare;

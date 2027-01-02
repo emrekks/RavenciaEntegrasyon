@@ -715,7 +715,7 @@ ama yarım veriyle başlamaz; Fiyat ve Stok Gönderimleri satırları o ana kada
   kendisi gönderir. Panel fiyatı, kontrolün pazaryerinde okuduğu fiyatın (okunmadıysa pazaryerinin son onayladığı fiyatın) yarısından az ya da iki katından çoksa, ya da sıfırsa
   kontrol yalnız o fiyatı göndermez; stoğu ve öteki fiyatlar gider, zil ürünü iki fiyatıyla yazar (**Fiyat Farkı Çok Büyük, Kontrol Edin**; aynı fiyat için bir kez, yeni eklenen ayrıca). Koruma yalnız kontrolün kendi gönderimindedir:
   seçeneğin stoğu değişince (satış, sayım) o gönderim geçerli fiyatı da taşır, yani yanlış bir fiyat beklemeden düzeltilmelidir. Liste fiyatı da onu alan
-  pazaryerlerinde aynı ölçüye girer; PttAVM'de stok fiyatsız gitmediği için ürünün tamamı bekler. Gönderimden hemen önce yeniden bakılır. Durdur, Devam Et, Çalışmayı Bitir; gönderilemeyen kalırsa
+  pazaryerlerinde aynı ölçüye girer; PttAVM'de stok fiyatsız gitmediği için kontrol ürünün tamamını göndermez. Gönderimden hemen önce yeniden bakılır. Durdur, Devam Et, Çalışmayı Bitir; gönderilemeyen kalırsa
   **Eksik Bitti** ve **Eksikleri Gönder** (`ReconcilePriceGuard.cs` › `HoldPlanAsync`, `HoldAtSendAsync`; `PriceStockService.FullStockReconcile.cs` › `FullStockChainAsync`; saatler `FullStockReconcileContracts.cs` › `DefaultTime`, ölçü `AbsurdPrice`).
 - **Pazaryerinde bulunamayan seçenek** (sahip, 25 Ara 2026): gece turu önce pazaryerinin listesini okuyorsa (**Gölge** ve **Yalnız Farkı
   Gönder**), art arda iki güvenilir gece okumasında görülmeyen bağlı seçenek bulunamadı sayılır. İlk gece bilinmiyor sayılır ve gönderilir;

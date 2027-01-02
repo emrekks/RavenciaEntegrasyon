@@ -167,7 +167,7 @@ export function fullStockFlow(item: FullStockOverview, now = Date.now()): FullSt
       issue: true,
       ownerWaits: true,
       lastSuccessAt,
-      detail: `${count(held)} teklifin fiyatı pazaryerindekinden çok farklı. Kontrol bu ${ptt ? 'ürünleri' : 'fiyatları'} göndermedi, ötekiler gitti; stok değişince bunlar da gidebilir.`
+      detail: `${count(held)} teklifin fiyatı pazaryerindekinden çok farklı. Kontrol yalnız bu ${ptt ? 'ürünleri' : 'fiyatları'} göndermedi; stok değişince bunlar da gidebilir.`
     }
   // The morning summary (phase A4): the last night's line, and the open problem record "Gece Kontrolünde Kapanmayan Fark" with
   // its own count (the one Sorunlar shows). A late run still says so first.
