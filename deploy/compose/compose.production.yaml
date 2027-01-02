@@ -88,8 +88,9 @@ services:
       # Pazarama's waiting price edits and stock increases in one request (PriceSendGathering); off by default, only "true" switches it on.
       # MARKETPLACEHUB_GATHER_PAZARAMA_PRICE_SENDS=true in production.env and the containers re-created; back the same way. docs/CI-CD-DEPLOY.md.
       MarketplaceSync__StockPush__GatherPazaramaPriceSends: "${MARKETPLACEHUB_GATHER_PAZARAMA_PRICE_SENDS:-false}"
-      # The same for the marketplaces named here (platform codes with commas between: TRENDYOL,HEPSIBURADA,N11,SHOPIFY); none by default.
-      MarketplaceSync__StockPush__GatherPriceSendsOf: "${MARKETPLACEHUB_GATHER_PRICE_SENDS_OF:-}"
+      # The same for the marketplaces named here (platform codes with commas between: TRENDYOL,HEPSIBURADA,N11,SHOPIFY). Trendyol by default;
+      # the others join once its first gathered sends were seen on live. Off for all: MARKETPLACEHUB_GATHER_PRICE_SENDS_OF=NONE in production.env.
+      MarketplaceSync__StockPush__GatherPriceSendsOf: "${MARKETPLACEHUB_GATHER_PRICE_SENDS_OF:-TRENDYOL}"
       # Tenant filter shadow (ARC-011 F1): a measurement that counts queries compiled without a TenantId condition and changes nothing; on unless
       # switched off. Switching it off = MARKETPLACEHUB_TENANT_FILTER_SHADOW=false in production.env and a redeploy (compose passes only the variables named here).
       Database__TenantFilterShadow__Enabled: "${MARKETPLACEHUB_TENANT_FILTER_SHADOW:-true}"

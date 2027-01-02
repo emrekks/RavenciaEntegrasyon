@@ -5,7 +5,7 @@ using Microsoft.Extensions.Configuration;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// VLW-1 (owner, 24 Dec 2026): an hourly "Yalnız Farkı Gönder" cycle that found more differences than its cap sends nothing
+// VLW-1 (owner, 24 Dec 2026): an hourly "Yalnız Farkı Gönder" cycle that found more stock differences than its cap sends nothing
 // (HourlyBreakers.DiffCap; the cap stays), and only the connection's screen said so. The connection's newest trusted hourly cycle
 // is judged here for OperationalIssueSync: stopped at the cap is one RECONCILE_CAPPED problem until a cycle under it. A failed or
 // distrusted read in between says nothing. Reads the runs and the schedules only.
@@ -31,9 +31,9 @@ internal static class ReconcileCaps
                     && (x.Status == FullStockReconcilePolicy.Completed || x.Status == FullStockReconcilePolicy.Incomplete)
                     && x.ListingsRead != null && (x.Breaker == null || x.Breaker == HourlyBreakers.DiffCap))
                 .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
-                .Select(x => new { x.Breaker, x.PauseReason, x.DiffCount, At = x.CompletedAt ?? x.UpdatedAt }).FirstOrDefaultAsync(cancellationToken);
+                .Select(x => new { x.Breaker, x.PauseReason, x.DiffStockCount, At = x.CompletedAt ?? x.UpdatedAt }).FirstOrDefaultAsync(cancellationToken);
             if (last?.Breaker is null) { judged.Add(new(connectionId, null, 0, now, false)); continue; }
-            judged.Add(new(connectionId, HourlySummaryText.CappedProblem(last.PauseReason), last.DiffCount ?? 0, last.At,
+            judged.Add(new(connectionId, HourlySummaryText.CappedProblem(last.PauseReason), last.DiffStockCount ?? 0, last.At,
                 now - last.At <= ReconcileStallPolicy.Threshold(schedule.Frequency)));
         }
         return judged;

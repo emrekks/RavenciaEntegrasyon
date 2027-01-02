@@ -150,7 +150,7 @@ public sealed record NightlyDiffSelection(IReadOnlyList<NightlyDiffChoice> Choic
 public static class NightlyDiffPolicy
 {
     // §3.1: the stock and the sale price everywhere; the list price only where the send carries one (Trendyol, n11,
-    // Pazarama, Shopify), as the send-time price check (ScheduledViolationsAsync) does.
+    // Pazarama, Shopify), as the send-time price check (ReconcilePriceGuard) does.
     public static IReadOnlyList<string> ReadFields(string platformCode) => platformCode.ToUpperInvariant() is PlatformCodes.Trendyol or PlatformCodes.N11 or PlatformCodes.Pazarama or PlatformCodes.Shopify
         ? [MarketplaceComparisonFields.Stock, MarketplaceComparisonFields.SalePrice, MarketplaceComparisonFields.ListPrice]
         : [MarketplaceComparisonFields.Stock, MarketplaceComparisonFields.SalePrice];

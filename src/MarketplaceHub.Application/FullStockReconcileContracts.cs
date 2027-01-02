@@ -66,6 +66,9 @@ public static class FullStockReconcilePhases
     public const string Done = "DONE";
 }
 
+// A price the check holds, as its notice names it. Before null: nothing known at the marketplace. List: the list price, not the sale price.
+public sealed record FarPriceItem(string Title, string Sku, decimal? Before, decimal Price, bool List);
+
 public static class FullStockReconcilePolicy
 {
     public const string Running = "RUNNING";
@@ -246,24 +249,27 @@ public static class FullStockReconcilePolicy
         _ => PriceNote
     };
 
-    // The nightly run's price guard: a scheduled run whose plan changes more prices than this, or any one by more than this
-    // share, sends nothing for that connection and asks the owner (a manual start shows the summary).
+    // Above these a product file's price changes wait for a second look (ProductTransferPriceGuard) and late offers read the store's own
+    // prices first (LateOfferPrices). The stock and price check judges each price alone (AbsurdPrice).
     public const int DefaultScheduledPriceChangeLimit = 50;
     public const double DefaultScheduledPriceChangeMaxShare = 0.30;
     // A run keeps the mode it was started with (2 Dec 2026): runs before that day are stock only to their end.
     public const string StockOnlyMode = "STOCK";
     public const string StockPriceMode = "STOCK_PRICE";
-    // Why a run holds prices: when the guard trips it sends every stock and holds every price (PRICE_GUARD). FIRST_PRICE stands only
+    // Why a run holds a price: it is far off the marketplace's (PRICE_GUARD, AbsurdPrice; before 2 Jan 2027 one change beyond the bound
+    // held every price of the run). FIRST_PRICE stands only
     // on runs before 28 Dec 2026, which held a first-ever price; one goes as any other price since.
     public const string FirstPriceHeld = "FIRST_PRICE";
     public const string GuardHeld = "PRICE_GUARD";
-    // A held-price notice once per unchanged held set (a changed set notifies again), not once per night.
-    public static string HeldSetKey(Guid connectionId, string kind, IEnumerable<Guid> variantIds)
+    // A notice once per unchanged set (a changed set notifies again), not once per run.
+    public static string HeldSetKey(Guid connectionId, string kind, IEnumerable<Guid> variantIds) =>
+        HeldSetKey(connectionId, kind, variantIds.Order().Select(id => id.ToString("N")));
+    public static string HeldSetKey(Guid connectionId, string kind, IEnumerable<string> ordered)
     {
-        var joined = string.Join(",", variantIds.Order().Select(id => id.ToString("N")));
-        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(joined)))[..16];
-        return $"{NoticeKeyPrefix}{connectionId:N}:{kind}:{hash}";
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join(",", ordered))))[..16];
+        return $"{HeldSetKeyPrefix(connectionId, kind)}{hash}";
     }
+    public static string HeldSetKeyPrefix(Guid connectionId, string kind) => $"{NoticeKeyPrefix}{connectionId:N}:{kind}:";
     // Variants two trusted nights in a row did not list (owner, 25 Dec 2026): one notice per set (HeldSetKey with this kind).
     public const string NotListedKeyKind = "not-listed";
     public const string NotListedTitle = "Pazaryerinde Bulunamayan Seçenekler";
@@ -272,9 +278,23 @@ public static class FullStockReconcilePolicy
         $"{store} mağazasında, pazaryerinin listesinde iki gece üst üste bulunamayan {Tr(count)} seçenek var; "
         + (withheld ? "gece kontrolü bunlara stok ve fiyat göndermiyor. " : "PttAVM ürünü bütün aldığı için gönderim sürüyor. ")
         + "Hangileri olduğunu Stok ve Fiyat Kontrolü penceresinde görebilir, ürünlere pazaryerinin kendi panelinde bakabilirsiniz.";
-    public const string PriceGuardTitle = "Stok ve Fiyat Kontrolü Onay Bekliyor";
-    public static string PriceGuardMessage(int changes, double largestShare) =>
-        $"Bu gecenin planında {Tr(changes)} teklifin fiyatı beklenenden fazla değiştiği için (en büyük değişiklik yüzde {Math.Round(largestShare * 100):0}) onayınız gerekiyor; zamanlanmış çalışma yalnız stokları gönderiyor, fiyatlar için özeti görüp elle başlatabilirsiniz.";
+    // Owner, 2 Jan 2027: the check sends a price difference by itself, however many; only an absurd one waits for him. The price compared
+    // with: what the run's read saw the marketplace ask, else the last one it confirmed.
+    public static decimal? PriceBefore(decimal? seen, decimal? confirmed) => seen is > 0 ? seen : confirmed;
+    // Absurd: no price at all, one below half or above twice what it is compared with (the measure of a new store's first send), or a
+    // comparison with a price of zero. Nothing to compare with (a first-ever price) is not absurd.
+    public static bool AbsurdPrice(decimal? before, decimal price) => price <= 0 || before is <= 0 || FirstSendPolicy.FarOff(before, price);
+    public const string PriceGuardTitle = "Fiyat Farkı Çok Büyük, Onayınız Gerekiyor";
+    // The products with both prices, the first few by name. ptt: PTT AVM takes no stock without its price, so nothing of theirs went.
+    public static string PriceGuardMessage(string store, int count, IReadOnlyList<FarPriceItem> items, bool ptt)
+    {
+        var lines = items.Select(item => $"{(item.Title.Length > 0 ? item.Title : item.Sku)}{(item.Title.Length > 0 && item.Sku.Length > 0 ? $" ({item.Sku})" : "")}: "
+            + $"{(item.List ? "liste fiyatı " : "")}pazaryerinde {(item.Before is { } before ? $"{TurkishNumber.Amount(before)} TL" : "yok")}, panelde {TurkishNumber.Amount(item.Price)} TL").ToList();
+        if (count > items.Count) lines.Add($"ve {Tr(count - items.Count)} seçenek daha");
+        return $"{store} mağazasında {Tr(count)} seçeneğin panel fiyatı pazaryerindekinin yarısından az ya da iki katından çok. "
+            + (ptt ? "Bu ürünler gönderilmiyor, ötekiler gidiyor. " : "Bu fiyatlar gönderilmiyor; stoklar ve öteki fiyatlar gidiyor. ")
+            + string.Join("; ", lines) + ". Fiyat yanlışsa panelde düzeltin; doğruysa ürünü Platformlarda Güncelle ile gönderin.";
+    }
     public static bool PriceGuardTrips(int changes, double largestShare, int limit, double maxShare) => changes > limit || largestShare > maxShare;
 
     public const string AlreadyRunningCode = "FULL_STOCK_RECONCILE_RUNNING";

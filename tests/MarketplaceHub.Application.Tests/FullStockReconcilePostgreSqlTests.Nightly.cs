@@ -15,7 +15,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
     // A read of one variant: the panel's stock and the marketplace's (null: not in the answer); prices 500 / list 600 on the
     // panel, the marketplace's sale price as given.
     // SaleNote: the sale price read as unknown with that note, both values kept (n11's discounted price, MarketplaceComparisonCells.MarkDiscountShown).
-    private sealed record ReadLine(string Key, decimal PanelStock, decimal? MarketStock, decimal? MarketSale = 500m, decimal PanelSale = 500m, string? StockNote = null, string? SaleNote = null);
+    private sealed record ReadLine(string Key, decimal PanelStock, decimal? MarketStock, decimal? MarketSale = 500m, decimal PanelSale = 500m, string? StockNote = null, string? SaleNote = null, decimal? MarketList = null);
 
     private static readonly JsonSerializerOptions CellJson = new(JsonSerializerDefaults.Web);
 
@@ -46,6 +46,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
                 new(MarketplaceComparisonFields.SalePrice, line.SaleNote is null ? Outcome(line.PanelSale, line.MarketSale) : MarketplaceComparisonOutcomes.Unreadable, Text(line.PanelSale), Text(line.MarketSale),
                     line.SaleNote ?? (line.MarketSale is null ? MarketplaceComparisonNotes.NoMarketplaceValue : null))
             };
+            if (line.MarketList is { } list) cells.Add(new(MarketplaceComparisonFields.ListPrice, Outcome(600m, list), Text(600m), Text(list), null));
             var differing = cells.Where(cell => cell.Outcome == MarketplaceComparisonOutcomes.Different).Select(cell => cell.Field).ToList();
             if (sameAside && MarketplaceHub.Infrastructure.Persistence.MarketplaceComparisonCells.RowOutcome(cells) == MarketplaceComparisonOutcomes.Same)
             {
@@ -572,12 +573,12 @@ public sealed partial class FullStockReconcilePostgreSqlTests
     public async Task Diff_SendMissing_KeepsTheHeldPrices()
     {
         var seed = await SeedAsync();
-        await ConfirmPricesAsync(seed, seed.Run.Connection.Id, new() { ["A-S"] = 500m, ["A-M"] = 300m, ["B-S"] = 500m });
+        await PriceKnownAsync(seed, "A-S", "A-M", "B-S");
         var script = new Scripted { RefuseAll = true };
         var port = script.Port("TRENDYOL");
         var runId = await StartModeAsync(seed, FullStockReconcileModes.Diff);
         await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "read");
-        await CompleteComparisonAsync(seed, (await RunRowAsync(runId)).ReadComparisonRunId!.Value, ReadWithAmDifferent);
+        await CompleteComparisonAsync(seed, (await RunRowAsync(runId)).ReadComparisonRunId!.Value, [new("A-S", 0, 0), new("A-M", 5, 7, MarketSale: 200m), new("B-S", 3, 3)]);
         await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "plan");
         await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "batch");
         Assert.Equal("FULL_STOCK_NIGHTLY_SENT", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "sent"))!.ErrorCode);

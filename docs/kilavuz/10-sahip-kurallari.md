@@ -12,8 +12,9 @@ Sahibin verdiği ve sistemin uyduğu kararlar. Bir değişiklik bunlardan birine
 2. **Otomatik fiyat/stok yazması açık** (sahip, 30 Kas 2026, bütün bağlantılarda; 1 Kas – 30 Kas arası kapalıydı). Elle
    gönderim (Yayınla, Hızlı Güncelle, Platformlarda/Platformlara Güncelle) de çalışır. Zamanlanmış iki akış (Bekleyen Stok ve
    Fiyat Gönderimi ile Stok ve Fiyat Kontrolü) ilk kez gidecek fiyatı da onay beklemeden gönderir (sahip, 28 Ara 2026; bütün
-   pazaryerlerinde): panel fiyatları ve stokları esastır. Değişmeyen sınırlar: saatlik turun fark tavanı, fiyat koruması (50 değişiklik ya da
-   %30) ve Özel Fiyat kuralı; boş, 0 ya da kurala uymayan fiyat gitmez (2.5; `FullStockReconcileRuns.cs` › `ScheduledPriceHolds`).
+   pazaryerlerinde): panel fiyatları ve stokları esastır. Değişmeyen sınırlar: saatlik turun stok farkı tavanı, fiyat koruması ve Özel Fiyat kuralı; boş, 0 ya da kurala uymayan fiyat gitmez.
+   Fiyat koruması (sahip, 2 Ocak 2027): fiyat farkını, kaç tane olursa olsun, kontrol kendisi gönderir; yalnız pazaryerindekinin yarısından az ya da iki katından
+   çok olan fiyat bekler ve uyarı verir (2.5; `ReconcilePriceGuard.cs` › `HoldPlanAsync`).
 3. **İşleyiş ayarları veri değildir.** Stok kuralları, eşitleme kuralları, depo tanımları
    ile fatura kuralları **hiçbir sıfırlamada silinmez** ve Paneli Tamamen Sıfırla'nın Kalanlar listesinde
    de **anılmaz**. Yalnız silinmiş bir bağlantının ayarları bağlantıyla birlikte kalkar (7.2 d; `PanelFactoryResetInventory.cs`).

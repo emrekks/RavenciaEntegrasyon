@@ -371,7 +371,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         db.OfferWriteStates.Add(new OfferWriteState { OfferId = offer.Id, TenantId = tenantId, ConnectionId = offer.ConnectionId, VariantId = am, PlatformCode = "N11", StockMode = "SEND", StockConfirmedState = OfferConfirmedStates.None, PriceConfirmedState = OfferConfirmedStates.None, CreatedAt = Start, UpdatedAt = Start });
         await db.SaveChangesAsync();
         var line = new PriceInventoryPushLine(am, offer.Id, barcode!, 1, 600m, panelPrice, "TRY", 1, 1, "hash");
-        var bad = await FullStockReconcileRuns.ScheduledViolationsAsync(db, tenantId, [line], new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(), CancellationToken.None, "N11");
+        var bad = await ReconcilePriceGuard.HoldAtSendAsync(db, seed.Run.Connection, null, [line], [], Start, CancellationToken.None);
         Assert.Equal(held, bad.Contains(am));
         var plan = await FullStockReconcileRuns.PlanAsync(db, tenantId, await db.PlatformConnections.AsNoTracking().SingleAsync(x => x.Id == offer.ConnectionId), CancellationToken.None);
         Assert.Equal(withCode && known ? 500m : (decimal?)null, plan.Lines.Single(x => x.VariantId == am).PreviousSalePrice);

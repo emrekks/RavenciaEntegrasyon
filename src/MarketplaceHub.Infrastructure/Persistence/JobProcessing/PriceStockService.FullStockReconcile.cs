@@ -238,11 +238,10 @@ internal sealed partial class PriceStockService
         // Stock and price together (owner, 2 Dec 2026): each line as a due automatic stock send composes it.
         var held = ptt || heldPrices.Count == 0 ? null : variantIds.Where(heldPrices.Contains).ToArray();
         var (composer, build) = await BuildFullStockBatchAsync(round, settings, variantIds, held, cancellationToken);
-        // A scheduled run checks the batch's prices again now (a price edited while the run goes cannot slip past the bound).
+        // A scheduled run checks the batch's prices again now (a price edited while the run goes cannot slip past the guard).
         if (guarded && build is { Succeeded: true } && build.Value!.Lines.Count > 0)
         {
-            var bad = await FullStockReconcileRuns.ScheduledViolationsAsync(db, tenantId, build.Value.Lines, configuration, cancellationToken, platformCode);
-            if (held is not null) bad.ExceptWith(held);
+            var bad = await ReconcilePriceGuard.HoldAtSendAsync(db, round.Connection, run.Id, build.Value.Lines, held ?? [], now, cancellationToken);
             if (bad.Count > 0)
             {
                 var newlyHeld = ptt ? FullStockReconcileRuns.WholeUnits(bad, batch) : bad;

@@ -996,7 +996,7 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
   bir dosyayı yalnız hesap sahibi ve yöneticiler uygulayabilir (Toplu Değer Ata gibi; diğer rollere 403
   `PRODUCT_TRANSFER_ELEVATED_REQUIRED`, pencerede bu kutular kilitli). Maliyet, Desi, Ürün Adı, Açıklama, Barkod, Model Kodu
   ve KDV Operasyon rolüne açık kalır. **Dışa aktarma** maliyet taşıdığı için Salt Okunur role kapalıdır (SEC-009).
-- **Fiyat koruması** (gece kontrolünün sınırı): dosya 50'den fazla mağaza/panel fiyatını değiştiriyorsa ya da tek bir fiyatı
+- **Fiyat koruması** (dosyanın kendi sınırı): dosya 50'den fazla mağaza/panel fiyatını değiştiriyorsa ya da tek bir fiyatı
   %30'dan fazla değiştiriyorsa (ilk kez verilen fiyat yalnız sayıya girer: karşılaştırılacak eski fiyat yoktur, otomatik gönderim ilk fiyatı da gönderir)
   önizleme "Fiyat değişikliği beklenenden fazla" der ve **Büyük Fiyat Değişikliğini Onaylıyorum** işaretlenmeden kaydetmez; sunucu da kayıtlı fiyatlarla yeniden ölçer ve onaysız isteği 409
   `PRODUCT_TRANSFER_PRICE_GUARD` ile hiçbir şey yazmadan reddeder. Onaylanan dosya yazılır ve gönderilir.

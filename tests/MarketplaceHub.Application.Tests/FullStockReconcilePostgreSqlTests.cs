@@ -922,19 +922,19 @@ public sealed partial class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIs
         Assert.All(plan.Lines, line => Assert.NotNull(line.SalePrice));
     }
 
-    // The nightly price guard: a scheduled run whose plan changes known prices beyond the bound sends every stock and holds
-    // every price (stock-only lines), and rings the bell once for the owner's decision.
+    // The nightly price guard: a scheduled run whose prices are all far off the confirmed ones (above twice) sends every stock and
+    // holds those prices (stock-only lines), and rings the bell once for the owner's decision.
     [PostgreSqlFact]
-    public async Task ScheduledRun_WithTooManyPriceChanges_SendsTheStock_HoldsEveryPrice_AndAsksTheOwner()
+    public async Task ScheduledRun_WithPricesFarOff_SendsTheStock_HoldsThem_AndAsksTheOwner()
     {
         var seed = await SeedAsync();
+        await ConfirmPricesAsync(seed, seed.Run.Connection.Id, new() { ["A-S"] = 200m, ["A-M"] = 200m, ["B-S"] = 200m });
         await using (var db = fixture.CreateContext())
         {
-            await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastSentSalePrice, 300m));
             db.FullStockReconcileSchedules.Add(new FullStockReconcileSchedule { Id = Guid.CreateVersion7(), TenantId = seed.Run.Tenant.Id, ConnectionId = seed.Run.Connection.Id, Frequency = FullStockReconcilePolicy.Daily, Hour = 11, DayOfWeek = 1, UpdatedAt = Start });
             await db.SaveChangesAsync();
         }
-        // 500 against 300 is a change of two thirds, above the 30 % bound.
+        // 500 against 200 is above twice.
         await SweepAsync();
         await SweepAsync(Start.AddMinutes(2));
         var port = new Scripted().Port("TRENDYOL");
@@ -1093,13 +1093,13 @@ public sealed partial class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIs
         Assert.False(await check.PanelNotifications.AnyAsync(x => x.TenantId == seed.Run.Tenant.Id));
     }
 
-    // PTT AVM: a product whose known price changes beyond the bound stays out too; the clean product goes.
+    // PTT AVM: a product with one price far off stays out whole; the product whose price changed within reason goes.
     [PostgreSqlFact]
-    public async Task ScheduledPttAvm_LeavesOutAProductBeyondTheBound_SendsTheCleanOne()
+    public async Task ScheduledPttAvm_LeavesOutAProductWithAPriceFarOff_SendsTheOther()
     {
         var seed = await SeedAsync("PTTAVM");
         await SplitPttProductsAsync(seed);
-        await ConfirmPricesAsync(seed, seed.Run.Connection.Id, new() { ["A-S"] = 300m, ["A-M"] = 300m, ["B-S"] = 500m });
+        await ConfirmPricesAsync(seed, seed.Run.Connection.Id, new() { ["A-S"] = 200m, ["A-M"] = 300m, ["B-S"] = 300m });
         await AddDailyScheduleAsync(seed);
         await SweepAsync();
         var port = new Scripted().Port("PTTAVM");
@@ -1110,7 +1110,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIs
         Assert.Equal((2, FullStockReconcilePolicy.GuardHeld), (run.PriceHeldCount, run.PriceHeldReason));
     }
 
-    // A price edited while a scheduled run goes is checked at send time: beyond the bound, its price is held (stock only).
+    // A price edited while a scheduled run goes is checked at send time: far off, its price is held (stock only).
     [PostgreSqlFact]
     public async Task ScheduledRun_ChecksPricesAgainAtSendTime()
     {
@@ -1122,8 +1122,8 @@ public sealed partial class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIs
         {
             var run = await db.FullStockReconcileRuns.AsNoTracking().SingleAsync(x => x.TenantId == seed.Run.Tenant.Id);
             Assert.Equal(0, run.PriceHeldCount);
-            // After the start, the panel price of A-M goes to 900 (80 % up).
-            await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == seed.Variants["A-M"]).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SalePrice, 900m).SetProperty(x => x.ListPrice, 1000m).SetProperty(x => x.PriceVersion, 2L));
+            // After the start, the panel price of A-M goes to 1100 (above twice).
+            await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == seed.Variants["A-M"]).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SalePrice, 1100m).SetProperty(x => x.ListPrice, 1200m).SetProperty(x => x.PriceVersion, 2L));
         }
         var port = new Scripted().Port("TRENDYOL");
         Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "s1"))!.ErrorCode);
@@ -1135,7 +1135,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIs
         Assert.Equal((1, FullStockReconcilePolicy.GuardHeld), (after.PriceHeldCount, after.PriceHeldReason));
     }
 
-    // FS-4 (scan of 2 Dec 2026): a PTT AVM product the send-time check holds (its price edited beyond the bound after the
+    // FS-4 (scan of 2 Dec 2026): a PTT AVM product the send-time check holds (its price edited far off after the
     // batch was queued) is counted held once: the run ends complete, never missing it or counting it skipped.
     [PostgreSqlFact]
     public async Task ScheduledPttAvm_AProductHeldAtSendTime_IsCountedHeldOnly()
@@ -1148,7 +1148,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIs
         var port = new Scripted().Port("PTTAVM");
         Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "s1"))!.ErrorCode);
         await using (var db = fixture.CreateContext())
-            await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == seed.Variants["B-S"]).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SalePrice, 900m).SetProperty(x => x.ListPrice, 1000m).SetProperty(x => x.PriceVersion, 2L));
+            await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == seed.Variants["B-S"]).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SalePrice, 1100m).SetProperty(x => x.ListPrice, 1200m).SetProperty(x => x.PriceVersion, 2L));
 
         Assert.Equal(JobCompletionKind.Succeeded, (await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "b1"))!.Kind);
         await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "s2");
@@ -1158,17 +1158,17 @@ public sealed partial class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIs
         Assert.Equal((FullStockReconcilePolicy.Completed, 1, FullStockReconcilePolicy.GuardHeld, 0, 0), (run.Status, run.PriceHeldCount, run.PriceHeldReason, run.MissingCount, run.SkippedCount));
     }
 
-    // The list price goes by the same rule: sale prices known and unchanged, a list price that changes beyond the bound
-    // is held at send time, stock only; one never confirmed has nothing to be compared with and goes.
+    // The list price goes by the same rule: sale prices known and unchanged, a list price far off the confirmed one
+    // is held, stock only; one never confirmed has nothing to be compared with and goes.
     [PostgreSqlFact]
-    public async Task ScheduledRun_HoldsAListPriceBeyondTheBound_AndSendsOneNeverConfirmed()
+    public async Task ScheduledRun_HoldsAListPriceFarOff_AndSendsOneNeverConfirmed()
     {
         var seed = await SeedAsync();
         await ConfirmPricesAsync(seed, seed.Run.Connection.Id, new() { ["A-S"] = 500m, ["A-M"] = 500m, ["B-S"] = 500m });
         await using (var db = fixture.CreateContext())
         {
-            // A-M: Trendyol last confirmed a list price of 300 (the panel's is 600, 100 % up); B-S: no list price confirmed.
-            await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == seed.Variants["A-M"]).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastSentListPrice, 300m));
+            // A-M: Trendyol last confirmed a list price of 200 (the panel's is 600, three times); B-S: no list price confirmed.
+            await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == seed.Variants["A-M"]).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastSentListPrice, 200m));
             await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == seed.Variants["B-S"]).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastSentListPrice, (decimal?)null));
         }
         await AddDailyScheduleAsync(seed);
@@ -1182,12 +1182,12 @@ public sealed partial class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIs
         Assert.All(lines.Values, line => Assert.False(line.QuantityOmitted));
     }
 
-    // The guard's notice rings once for an unchanged held set, not every night; a changed set rings again.
+    // The guard's notice rings once for an unchanged held set, not every night; a price that joins it rings again.
     [PostgreSqlFact]
     public async Task GuardNotice_RingsOncePerUnchangedHeldSet()
     {
         var seed = await SeedAsync();
-        await ConfirmPricesAsync(seed, seed.Run.Connection.Id, new() { ["A-S"] = 300m, ["A-M"] = 300m, ["B-S"] = 500m });
+        await ConfirmPricesAsync(seed, seed.Run.Connection.Id, new() { ["A-S"] = 200m, ["A-M"] = 200m, ["B-S"] = 200m });
         await AddDailyScheduleAsync(seed);
         async Task OfferStatusAsync(string key, string status)
         {
@@ -1216,10 +1216,10 @@ public sealed partial class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIs
         await OfferStatusAsync("B-S", "ACTIVE");
         await NightAsync(2);
         Assert.Equal(2, await NoticesAsync());
-        // One leaves it: a changed set too.
+        // One leaves it: what is left was told already.
         await OfferStatusAsync("A-S", "PASSIVE");
         await NightAsync(3);
-        Assert.Equal(3, await NoticesAsync());
+        Assert.Equal(2, await NoticesAsync());
     }
 
     // No surprise first run: a default given within the slot's grace (writes switched on at 02:30 for the 01:55 slot) does
@@ -1563,13 +1563,13 @@ public sealed partial class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIs
 
     // ---- Review of 2 Dec 2026: Eksikleri Gönder keeps a scheduled run's price rules; missing from the plan and the send log ----
 
-    // A scheduled stock-and-price run whose guard held every price (A-S and B-S change beyond the bound) and whose batch died; the
+    // A scheduled stock-and-price run whose guard held every price (all three far off) and whose batch died; the
     // run moved past it (as an older version did) and ends Eksik Bitti. deleteJobs: the dead job removed by the retention before the
     // end. older: a run of before 28 Dec 2026, which held two first-ever prices.
     private async Task<(Seed Seed, Guid RunId)> IncompleteScheduledRunAsync(bool deleteJobs = false, bool older = false)
     {
         var seed = await SeedAsync();
-        await ConfirmPricesAsync(seed, seed.Run.Connection.Id, new() { ["A-S"] = older ? null : 300m, ["A-M"] = 500m, ["B-S"] = older ? null : 300m });
+        await ConfirmPricesAsync(seed, seed.Run.Connection.Id, new() { ["A-S"] = older ? null : 200m, ["A-M"] = older ? 500m : 200m, ["B-S"] = older ? null : 200m });
         await AddDailyScheduleAsync(seed);
         await SweepAsync();
         var port = new Scripted().Port("TRENDYOL");

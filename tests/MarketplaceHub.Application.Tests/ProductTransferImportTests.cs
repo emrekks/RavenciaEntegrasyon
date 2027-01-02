@@ -889,7 +889,7 @@ public sealed class ProductTransferPostgreSqlTests(PostgreSqlTenantIsolationFixt
         Assert.Equal((ProductTransferPriceGuard.GuardCode, 409), (refused.Error!.Code, refused.Error.Status));
         Assert.Contains("%50", refused.Error.Message, StringComparison.Ordinal);
         // The message is written over several source lines; the text the owner reads is the same one sentence.
-        Assert.EndsWith("%50. Bu, gece kontrolünün onay istediği sınırı (50 fiyat ya da tek fiyatta %30) aşıyor. Hiçbir değişiklik kaydedilmedi; "
+        Assert.EndsWith("%50. Bu, onayınızı isteyen sınırı (50 fiyat ya da tek fiyatta %30) aşıyor. Hiçbir değişiklik kaydedilmedi; "
             + "önizlemedeki fiyatları kontrol edip büyük fiyat değişikliğini onaylayın.", refused.Error.Message, StringComparison.Ordinal);
         await using (var check = fixture.CreateContext())
         {
