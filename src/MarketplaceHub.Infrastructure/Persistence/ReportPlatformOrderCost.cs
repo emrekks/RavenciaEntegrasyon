@@ -32,8 +32,11 @@ internal sealed record ReportPlatformOrderCost(ReportPlatformCosts.Estimate Cost
     // The order's own store entered no costs: its cargo and payment fee are unknown.
     public bool StoreCostsMissing => Cost.StoreCostsMissing;
 
-    // What the customer paid: the order's amount without the marketplace's own discount.
-    public static decimal Paid(ReportBuilder.OrderFact order) => order.Amount - order.Lines.Sum(line => line.PaidUnitPrice * line.Active * (1m - CustomerShare(line)));
+    // What the customer paid: the order's amount without the marketplace's own discount. Multiplied before it is divided, so that a payment
+    // of exactly 200 or 400 TL stays exact: the cargo bands begin there.
+    public static decimal Paid(ReportBuilder.OrderFact order) =>
+        order.Amount - order.Lines.Where(line => line.Row.UnitPrice + line.Row.PlatformDiscount > 0m)
+            .Sum(line => line.PaidUnitPrice * line.Active * line.Row.PlatformDiscount / (line.Row.UnitPrice + line.Row.PlatformDiscount));
 
     // The customer's part of a line's price, the rest being the marketplace's own discount (only Hepsiburada states one).
     private static decimal CustomerShare(ReportBuilder.LineFact line) =>

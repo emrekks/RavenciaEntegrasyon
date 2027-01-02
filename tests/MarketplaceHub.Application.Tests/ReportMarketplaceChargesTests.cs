@@ -132,6 +132,20 @@ public sealed class ReportMarketplaceChargesTests
             StoreCosts: platform == "SHOPIFY" ? new Dictionary<Guid, StoreOrderCosts> { [store] = StoreOrderCosts.Host } : null);
     }
 
+    // The cargo bands begin at exactly 200 and 400 TL paid; Hepsiburada's own discount beside it must not leave a remainder below them.
+    [Theory]
+    [InlineData(400, 60, 98.39)]
+    [InlineData(399.99, 60, 91.19)]
+    [InlineData(200, 40, 91.19)]
+    [InlineData(199.99, 40, 52.79)]
+    public void A_payment_exactly_on_a_cargo_band_is_in_that_band(decimal paid, decimal discount, decimal cargo)
+    {
+        var input = Input("HEPSIBURADA", "hepsiJET", null, paid, discount);
+        var order = Assert.Single(ReportBuilder.Facts(input).Orders);
+        Assert.Equal(paid, ReportPlatformOrderCost.Paid(order));
+        Assert.Equal(cargo, ReportCosts.Build(input, [order]).Cargo!.Combined);
+    }
+
     // Two orders, one billed: the report's totals are the order profits' added up, and only the unbilled one is an estimate.
     [Fact]
     public void The_report_takes_the_recorded_charges_and_estimates_only_the_other_order()
