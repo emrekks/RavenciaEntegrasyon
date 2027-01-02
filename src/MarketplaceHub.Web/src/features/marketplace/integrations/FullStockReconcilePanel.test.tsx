@@ -238,7 +238,7 @@ describe('full stock flow row state', () => {
       now
     )).toMatchObject({
       label: 'Fiyat Onayı Bekliyor',
-      detail: 'Fiyat değişikliği beklenenden fazla, onayınız gerekiyor; 12 teklif onay bekliyor, bu ürünler gönderilmedi.'
+      detail: '12 teklifin fiyatı pazaryerindekinden çok farklı, onayınız gerekiyor; bu ürünler gönderilmedi, ötekiler gönderildi.'
     })
   })
 

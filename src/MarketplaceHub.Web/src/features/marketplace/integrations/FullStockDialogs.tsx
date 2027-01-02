@@ -159,7 +159,7 @@ export function ConfirmDialog({ connectionId, defaultMode, gate, onClose, onStar
   const modeTitle = [
     modeHint(mode),
     summary?.platformCode === 'PTTAVM' ? pttDiffNote : '',
-    mode === 'DIFF' ? 'Aşağıdaki sayılar tam gönderimin sayılarıdır; yalnız farkı gönderirken en çok bunlar gider. Fiyat koruması geçerlidir: beklenenden fazla değişen fiyatlar onayınızı bekler.' : ''
+    mode === 'DIFF' ? 'Aşağıdaki sayılar tam gönderimin sayılarıdır; yalnız farkı gönderirken en çok bunlar gider. Fiyat koruması geçerlidir: pazaryerindekinden çok farklı bir fiyat onayınızı bekler.' : ''
   ].filter(Boolean).join(' ')
   const canStart = Boolean(summary?.eligible && !summary.activeRunId && summary.toSend > 0)
   const confirmLabel = mode === 'FULL' ? data?.confirmText ?? 'Gönder' : mode === 'SHADOW' ? `Gölge Çalıştır: önce oku, ${data?.confirmText ?? 'gönder'}` : 'Oku ve Yalnız Farkı Gönder'

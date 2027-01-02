@@ -106,8 +106,22 @@ public sealed partial class FullStockReconcilePostgreSqlTests
             void Add(string type, string payload, string correlation)
             {
                 var id = Guid.CreateVersion7();
-                db.IntegrationJobs.Add(new IntegrationJob { Id = id, TenantId = seed.Run.Tenant.Id, ConnectionId = seed.Run.Connection.Id, JobType = type, PayloadJson = payload, PayloadHash = "h", JobDedupKey = $"k-{id:N}", EffectIdempotencyKey = $"e-{id:N}", CorrelationId = correlation,
-                    Status = status, AvailableAt = Start.AddDays(5), CreatedAt = Start.AddHours(-1), Version = 1 });
+                db.IntegrationJobs.Add(new IntegrationJob
+                {
+                    Id = id,
+                    TenantId = seed.Run.Tenant.Id,
+                    ConnectionId = seed.Run.Connection.Id,
+                    JobType = type,
+                    PayloadJson = payload,
+                    PayloadHash = "h",
+                    JobDedupKey = $"k-{id:N}",
+                    EffectIdempotencyKey = $"e-{id:N}",
+                    CorrelationId = correlation,
+                    Status = status,
+                    AvailableAt = Start.AddDays(5),
+                    CreatedAt = Start.AddHours(-1),
+                    Version = 1
+                });
             }
             Add(MarketplaceJobTypes.StockProjectionDispatch, "{}", StockProjectionOutbox.CorrelationId(seed.Variants["A-S"]));
             Add(MarketplaceJobTypes.PriceInventorySync, JsonSerializer.Serialize(new PriceInventoryJobPayload(Guid.CreateVersion7(), seed.Run.Connection.Id, "SUBMIT", "h", "{}", [Line("A-M"), Line("B-S", priceOmitted: true)], null, null)), "panel-send");

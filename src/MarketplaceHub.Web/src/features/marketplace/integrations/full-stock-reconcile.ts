@@ -154,8 +154,8 @@ export function fullStockFlow(item: FullStockOverview, now = Date.now()): FullSt
     }
   if (schedule.lastSkipReason && schedule.lastSkippedAt && (!lastSuccessAt || Date.parse(schedule.lastSkippedAt) > Date.parse(lastSuccessAt)))
     return { ...base, label: 'Atlandı', glyph: 'partial', issue: true, detail: schedule.lastSkipReason }
-  // A scheduled run whose price guard tripped holds every price: it waits for the owner, so it asks for attention on the
-  // connection's own screens (coordinator, 6 Dec 2026).
+  // A scheduled run holds only the prices far off the marketplace's (owner, 2 Jan 2027): those wait for the owner, so it asks for
+  // attention on the connection's own screens (coordinator, 6 Dec 2026).
   // PTT AVM takes no stock without its price: there a held product was not sent at all.
   const ptt = item.platformCode === 'PTTAVM'
   const held = run?.trigger === 'SCHEDULED' ? run.priceHeld ?? 0 : 0
@@ -167,7 +167,7 @@ export function fullStockFlow(item: FullStockOverview, now = Date.now()): FullSt
       issue: true,
       ownerWaits: true,
       lastSuccessAt,
-      detail: ptt ? `Fiyat değişikliği beklenenden fazla, onayınız gerekiyor; ${count(held)} teklif onay bekliyor, bu ürünler gönderilmedi.` : 'Fiyat değişikliği beklenenden fazla, onayınız gerekiyor; stoklar gönderildi, fiyatlar bekletildi.'
+      detail: `${count(held)} teklifin fiyatı pazaryerindekinden çok farklı, onayınız gerekiyor; ${ptt ? 'bu ürünler gönderilmedi, ötekiler gönderildi' : 'stoklar ve öteki fiyatlar gönderildi'}.`
     }
   // The morning summary (phase A4): the last night's line, and the open problem record "Gece Kontrolünde Kapanmayan Fark" with
   // its own count (the one Sorunlar shows). A late run still says so first.
