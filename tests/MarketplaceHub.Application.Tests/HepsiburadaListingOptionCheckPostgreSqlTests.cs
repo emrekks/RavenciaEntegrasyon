@@ -36,8 +36,46 @@ public sealed class HepsiburadaListingOptionCheckPostgreSqlTests(PostgreSqlTenan
         Assert.Equal((1, 0, 1, 1, 1), (result.Same, result.Partly, result.Another, result.Differs, result.Silent));
         Assert.Equal([seed.Variants[1]], result.Variants);
         Assert.Equal(["Beden", "Renk", "Cinsiyet"], result.Options);
+        Assert.Equal(["Siyah > Bej: 1"], result.AnotherPairs);
+        Assert.Equal(["Bej > Krem: 1"], result.DiffersPairs);
+        // Bej M is the tie of a listing that says nothing of itself: HB1 could not take it.
+        Assert.Equal((0, 0), (result.Alone, result.TwoNames));
         Assert.Equal((true, 3, 5, 5, (string?)null), (result.Whole, result.Pages, result.Received, result.Total, result.Error));
         Assert.Equal(before, await LinksAsync(seed));
+    }
+
+    // The codes of two listings swapped: each names the other's variant, which no one else names or holds. A colour the marketplace writes wrong
+    // names a variant whose own listing is there too, so it does not stand alone.
+    [PostgreSqlFact]
+    public async Task ASwappedPairStandsAlone_AWrongColourOfAListedVariantDoesNot()
+    {
+        var swapped = await VerifyAsync(await SeedAsync(), [Listing(0, "Siyah", "M"), Listing(1, "Siyah", "S"), Listing(2, "Bej", "S"), Listing(3, "Bej", "M")]);
+        var wrongColour = await VerifyAsync(await SeedAsync(), [Listing(0, "Bej", "S"), Listing(1, "Siyah", "M"), Listing(2, "Bej", "S"), Listing(3, "Bej", "M")]);
+
+        Assert.Equal((2, 2, 2), (swapped.Same, swapped.Another, swapped.Alone));
+        Assert.Equal(["M > S: 1", "S > M: 1"], swapped.AnotherPairs);
+        Assert.Equal((3, 1, 0), (wrongColour.Same, wrongColour.Another, wrongColour.Alone));
+    }
+
+    // The colour named by the variant attribute's own id is the listing's; the general "Renk" beside it is not.
+    [PostgreSqlFact]
+    public async Task TheVariantAttributeOutranksTheGeneralName()
+    {
+        var result = await VerifyAsync(await SeedAsync(), [new("HB0", new() { ["Renk"] = "Bej", ["Beden"] = "S", ["renk_variant_property"] = "Siyah", ["beden_variant_property"] = "s" })]);
+
+        Assert.Equal((1, 1, 1), (result.Linked, result.Same, result.TwoNames));
+    }
+
+    // The record fits its column however long the names are; the counts stay.
+    [Fact]
+    public void ALongRecordKeepsItsCountsAndTheCommonestPairs()
+    {
+        string[] pairs = [.. Enumerable.Range(0, 60).Select(index => $"{new string('Ş', 40)} > {new string('ı', 40)}, {new string('Ş', 40)} > {index:D40}: 1")];
+        var text = HepsiburadaListingOptionCheck.Fit(new(fixture.Now, 1, 1, 1, true, 1, 1, 1, 1, 1, 1, 77, 88, 1, 1, 1, pairs, pairs, pairs, [.. Enumerable.Range(0, 40).Select(_ => Guid.CreateVersion7())], null));
+
+        Assert.InRange(text.Length, 1_000, 4_000);
+        Assert.Contains("\"another\":77,\"differs\":88", text, StringComparison.Ordinal);
+        Assert.Contains(pairs[0], text, StringComparison.Ordinal);
     }
 
     // Attributes named by their own ids count; a listing that names one of the two axes proves only that one; a link the owner cut and an

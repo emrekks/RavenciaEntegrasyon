@@ -1,3 +1,4 @@
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using MarketplaceHub.Application;
@@ -23,17 +24,22 @@ internal static class HepsiburadaListingOptionCheck
     private static readonly TimeSpan Longest = TimeSpan.FromMinutes(3);
     private static readonly TimeSpan AskedAgainAfter = TimeSpan.FromHours(6);
     private const int KeptVariants = 40;
-    private const int KeptNames = 25;
+    private const int KeptPairs = 60;
+    private const int KeptNames = 15;
     private const string OwnIdEnding = "_variant_property";
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     // Received: rows read, Total: how many Hepsiburada says there are; Whole only when all of them were read. Listed: codes read. Named: those whose
     // attributes name a colour or a size, Both: those that name the two. Linked: live links of variants in use whose code was listed; each is one of:
     // Same: every one of the two axes the tied variant has is named and has its value. Partly: the axes named agree, one the variant has is not
     // named. Another: they do not agree, and exactly one other variant of its model does. Differs: none or several do. Silent: the listing names
-    // neither. Variants: the tied variants of Another, the first ones. Options: the attribute names, colours and sizes first.
+    // neither. Alone: those of Another whose variant no other listing of the store names, neither by its tie nor by its options: only these could
+    // ever be tied by colour and size against the seller's code (a colour the marketplace writes wrong names a variant listed already).
+    // TwoNames: listings naming an axis twice with two values (the attribute's own id is believed, not the general name). Variants: the tied variants
+    // of Another, the first ones. AnotherPairs, DiffersPairs: "panel > Hepsiburada" with how many, the axes that disagree only. Options: the
+    // attribute names, colours and sizes first.
     internal sealed record Result(DateTimeOffset At, int Pages, int Received, int? Total, bool Whole, int Listed, int Named, int Both, int Linked, int Same, int Partly, int Another, int Differs, int Silent,
-        string[] Fields, string[] Options, Guid[] Variants, string? Error);
+        int Alone, int TwoNames, string[] AnotherPairs, string[] DiffersPairs, string[] Options, Guid[] Variants, string? Error);
 
     private sealed record Tied(Guid VariantId, string ExternalId, string? Signature, Guid? ModelId);
 
@@ -62,10 +68,9 @@ internal static class HepsiburadaListingOptionCheck
         CancellationToken cancellationToken)
     {
         var optionsByCode = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
-        string[]? fields = null;
         string? error = null;
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var (pages, received) = (0, 0);
+        var (pages, received, twoNames) = (0, 0, 0);
         int? total = null;
         string? next = null;
         do
@@ -77,11 +82,10 @@ internal static class HepsiburadaListingOptionCheck
             total = read.Value.TotalCount ?? total;
             foreach (var item in read.Value.Items)
             {
-                fields ??= CatalogImportService.TopLevelKeys(item.RawJson);
                 foreach (var variant in item.Variants)
                 {
                     names.UnionWith(variant.Options.Keys);
-                    optionsByCode.TryAdd(Key(variant.ExternalVariantId), Axes(variant.Options));
+                    if (optionsByCode.TryAdd(Key(variant.ExternalVariantId), Axes(variant.Options)) && NamesAnAxisTwice(variant.Options)) twoNames++;
                 }
             }
             var following = read.Value.HasMore ? read.Value.NextCursor : null;
@@ -105,25 +109,51 @@ internal static class HepsiburadaListingOptionCheck
                                                           join card in db.Products.AsNoTracking() on new { variant.TenantId, Id = variant.ProductId } equals new { card.TenantId, card.Id }
                                                           where variant.TenantId == tenantId && modelIds.Contains(card.FamilyId)
                                                               && variant.Status != ProductStatus.Archived && card.Status != ProductStatus.Archived
-                                                          select new { card.FamilyId, variant.OptionSignature }).ToListAsync(cancellationToken);
-        var byModel = siblings.ToLookup(row => row.FamilyId, row => row.OptionSignature);
-        var another = apart.Where(link => link.ModelId is { } model && byModel[model].Count(signature => CatalogImportService.SameColorAndSize(signature, optionsByCode[Key(link.ExternalId)])) == 1).ToList();
+                                                          select new { card.FamilyId, variant.Id, variant.OptionSignature }).ToListAsync(cancellationToken);
+        var byModel = siblings.ToLookup(row => row.FamilyId);
+        var namedByCode = new Dictionary<string, Guid>(StringComparer.Ordinal);
+        foreach (var link in listed.Where(link => link.ModelId is { } model && byModel.Contains(model)))
+        {
+            var fits = byModel[link.ModelId].Where(row => CatalogImportService.SameColorAndSize(row.OptionSignature, optionsByCode[Key(link.ExternalId)])).Take(2).ToList();
+            if (fits.Count == 1) namedByCode.TryAdd(Key(link.ExternalId), fits[0].Id);
+        }
+        var another = apart.Where(link => namedByCode.ContainsKey(Key(link.ExternalId))).ToList();
+        // A tie that Hepsiburada's options confirm, or do not speak against, holds its variant; one of Another holds nothing.
+        var held = tied.Except(another).Select(link => link.VariantId).ToHashSet();
+        var named = namedByCode.Values.CountBy(id => id).ToDictionary();
+        var alone = another.Count(link => namedByCode[Key(link.ExternalId)] is var target && named[target] == 1 && !held.Contains(target));
 
         var result = new Result(timeProvider.GetUtcNow(), pages, received, total, error is null && total is { } all && received >= all, optionsByCode.Count,
             optionsByCode.Values.Count(options => options.Count > 0), optionsByCode.Values.Count(options => options.Count > 1), listed.Count,
-            listed.Count - silent - apart.Count - partly, partly, another.Count, apart.Count - another.Count, silent, [.. (fields ?? []).Take(KeptNames)],
-            [.. names.OrderByDescending(name => Axis(name) is not null).ThenBy(name => name, StringComparer.Ordinal).Take(KeptNames)], [.. another.Take(KeptVariants).Select(link => link.VariantId)], error);
+            listed.Count - silent - apart.Count - partly, partly, another.Count, apart.Count - another.Count, silent, alone, twoNames,
+            Pairs(another), Pairs(apart.Except(another)), [.. names.OrderByDescending(name => Axis(name) is not null).ThenBy(name => name, StringComparer.Ordinal).Take(KeptNames)], [.. another.Take(KeptVariants).Select(link => link.VariantId)], error);
         SyncCursorWrites.SetCursor(cursor, Fit(result));
         cursor.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
         return result;
+
+        string[] Pairs(IEnumerable<Tied> links) =>
+            [.. links.Select(link => Disagreement(link.Signature, optionsByCode[Key(link.ExternalId)])).CountBy(pair => pair).OrderByDescending(pair => pair.Value).ThenBy(pair => pair.Key, StringComparer.Ordinal)
+                .Take(KeptPairs).Select(pair => $"{pair.Key}: {pair.Value}")];
     }
 
-    // The cursor column holds 4,096 characters: the names give way first.
-    private static string Fit(Result result)
+    // What the two sides call the axes they disagree on: "Buz Mavi > Açık Buz Mavisi", "M > L"; an axis the variant lacks is "-".
+    private static string Disagreement(string? signature, IReadOnlyDictionary<string, string> options)
+    {
+        var apart = options.Where(option => !CatalogImportService.SameColorAndSize(signature, new Dictionary<string, string> { [option.Key] = option.Value })).ToList();
+        var local = VariantOptionSignature.Parse(signature).Where(part => Axis(part.Key) is not null).ToLookup(part => Axis(part.Key), part => part.Value);
+        return string.Join(", ", apart.Select(option => $"{Short(local[option.Key].FirstOrDefault() ?? "-")} > {Short(option.Value)}"));
+    }
+
+    private static string Short(string value) => value.Length <= 40 ? value : value[..40];
+
+    // The cursor column holds 4,096 characters: the names give way first, then the rarer pairs.
+    internal static string Fit(Result result)
     {
         var text = JsonSerializer.Serialize(result, Json);
-        return text.Length <= 4_000 ? text : JsonSerializer.Serialize(result with { Fields = [], Options = [] }, Json);
+        for (var kept = KeptPairs; text.Length > 4_000 && kept > 0; kept /= 2)
+            text = JsonSerializer.Serialize(result with { Options = [], Variants = [], AnotherPairs = [.. result.AnotherPairs.Take(kept)], DiffersPairs = [.. result.DiffersPairs.Take(kept)] }, Json);
+        return text;
     }
 
     private static string Key(string code) => code.Trim().ToUpperInvariant();
@@ -138,10 +168,14 @@ internal static class HepsiburadaListingOptionCheck
         return CatalogAttributeService.IsRealColorOptionKey(plain) ? "Renk" : CatalogAttributeService.IsSizeOptionKey(plain) ? "Beden" : null;
     }
 
+    private static bool NamesAnAxisTwice(IReadOnlyDictionary<string, string> options) =>
+        options.Where(option => !string.IsNullOrWhiteSpace(option.Value)).GroupBy(option => Axis(option.Key))
+            .Any(axis => axis.Key is not null && axis.Select(option => CatalogKeyNormalizer.Key(option.Value, 120)).Distinct(StringComparer.Ordinal).Count() > 1);
+
     private static Dictionary<string, string> Axes(IReadOnlyDictionary<string, string> options)
     {
         var axes = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var option in options)
+        foreach (var option in options.OrderByDescending(option => option.Key.EndsWith(OwnIdEnding, StringComparison.OrdinalIgnoreCase)))
             if (!string.IsNullOrWhiteSpace(option.Value) && Axis(option.Key) is { } axis) axes.TryAdd(axis, option.Value);
         return axes;
     }

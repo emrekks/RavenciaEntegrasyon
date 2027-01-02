@@ -1237,7 +1237,7 @@ açık ekranda da zildeki sözle yazılır: "gönderildi ama sonucu bilinmiyor",
   atlanan varyant olarak nedeniyle görünür (`HepsiburadaListedCodes.cs` › `UnsendableAsync`, `HEPSIBURADA_LISTING_CODE_INVALID`).
 - **Hepsiburada'nın renk ve bedeni, bağlı varyantınkiyle aynı mı** (`HepsiburadaListingOptionCheck.cs` › `HepsiburadaListingOptionCheck`): ilan listesi renk ve beden
   vermez, bağ satıcı stok koduna göre kurulur. Gece ürün doğrulama taramasının başında mağazanın Hepsiburada ürün listesi (özellik değerleriyle) okunur ve her bağlı
-  varyantın rengi ve bedeni karşılaştırılır. Yalnız sayar: sonuç bağlantının kaydında durur (`LISTING_OPTION_CHECK`), hiçbir bağı, fiyatı, stoğu değiştirmez, uyarı yazmaz.
+  varyantın rengi ve bedeni karşılaştırılır; tutmayanların iki yandaki adları ve sayısı da yazılır ("Buz Mavi > Açık Buz Mavisi: 3"). Yalnız sayar: sonuç bağlantının kaydında durur (`LISTING_OPTION_CHECK`), hiçbir bağı, fiyatı, stoğu değiştirmez, uyarı yazmaz.
 - Toplu: Ürünler › seçim çubuğunun ya da liste başlığının **Toplu İşlemler**'i › Pazaryeri › **Yayınla** (`bulk-actions.ts` › `bulkActions`);
   **Platformlarda Yayınla** penceresi açılır (`BulkPublishDialog.tsx` › `BulkPublishDialog`). Tek seferde en çok 1000 kart; eksik pazaryeri fiyatı genel fiyattan doldurulur.
   Genel fiyatı olmayan beden başka pazaryerindeki **kendi** fiyatıyla ve o fiyatın "KDV dahil" bilgisiyle gider; hiç fiyatı olmayan
