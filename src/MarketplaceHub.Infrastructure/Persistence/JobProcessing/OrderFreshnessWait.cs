@@ -49,4 +49,7 @@ internal static class OrderFreshnessWait
         // No stock row: nothing is known to be 0.
         return stock is not null && !FullStockReconcileRuns.IsPttAvm(stock.PlatformCode) && PanelStockExpectation.Quantity(stock.PlatformCode, stock.Available, stock.SafetyStock) == 0;
     }
+
+    // The build read the stock after SoldOutAsync did: a change saved in between may have raised it, and only a 0 goes without the wait.
+    public static bool WaitsAfterAll(PriceInventoryDraft draft) => draft.Lines.Any(line => line is { Quantity: > 0, QuantityOmitted: false });
 }

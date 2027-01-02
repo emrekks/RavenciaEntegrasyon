@@ -360,13 +360,15 @@ internal sealed partial class PriceStockService(
         if (blocked is not null) return blocked;
         if (decision == StockProjectionDispatchDecision.Skip) return JobExecutionResult.SuccessWithNote("AUTOMATIC_WRITES_OFF", "Otomatik fiyat-stok yazması kapalı; pazaryerine gönderilmedi.");
         if (!await db.ChannelOffers.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variantId && x.Status == "ACTIVE", cancellationToken)) return JobExecutionResult.Success();
-        if (decision == StockProjectionDispatchDecision.Dispatch && await OrderFreshnessWaitAsync(tenantId, connectionId, jobId, cancellationToken, variantId) is { } wait) return wait;
+        // A decrease to 0 goes now: wait stays set, so the build, which reads the stock again, may queue no other number (WaitsAfterAll).
+        var wait = decision == StockProjectionDispatchDecision.Dispatch ? await OrderFreshnessWaitAsync(tenantId, connectionId, jobId, cancellationToken) : null;
+        if (wait is not null && !await OrderFreshnessWait.SoldOutAsync(db, tenantId, connectionId, variantId, jobId!.Value, cancellationToken)) return wait;
         var origin = await StockDispatchOrigin.ReadAsync(db, tenantId, sourceEventId, jobId, cancellationToken);
         try
         {
             return (decision == StockProjectionDispatchDecision.Dispatch
                     ? await Gathering(tenantId, cancellationToken).DispatchAsync(new(tenantId, connectionId, variantId, jobId, sourceEventId, trigger, correlationId, origin), cancellationToken) : null)
-                ?? await DispatchStockProjectionVariant(tenantId, connectionId, variantId, decision, correlationId, trigger, cancellationToken, origin);
+                ?? await DispatchStockProjectionVariant(tenantId, connectionId, variantId, decision, correlationId, trigger, cancellationToken, origin, wait);
         }
         finally { await RecordShadowAsync(tenantId, connectionId, cancellationToken); }
     }
@@ -427,13 +429,12 @@ internal sealed partial class PriceStockService(
     }
 
     // Owner decision C (OrderFreshnessWait): a send waits for the order read that covers its change. The job's own creation time is
-    // the change's time: the outbox queues it in the same save as the change. variantId: a dispatch's variant; its decrease to 0 goes now.
-    private async Task<JobExecutionResult?> OrderFreshnessWaitAsync(Guid tenantId, Guid connectionId, Guid? jobId, CancellationToken cancellationToken, Guid? variantId = null)
+    // the change's time: the outbox queues it in the same save as the change.
+    private async Task<JobExecutionResult?> OrderFreshnessWaitAsync(Guid tenantId, Guid connectionId, Guid? jobId, CancellationToken cancellationToken)
     {
         if (jobId is not { } id) return null;
         var changedAt = await db.IntegrationJobs.AsNoTracking().Where(x => x.Id == id).Select(x => (DateTimeOffset?)x.CreatedAt).SingleOrDefaultAsync(cancellationToken);
         return await OrderFreshnessWait.WaitsAsync(db, configuration, timeProvider, tenantId, connectionId, changedAt, cancellationToken)
-            && !(variantId is { } variant && await OrderFreshnessWait.SoldOutAsync(db, tenantId, connectionId, variant, id, cancellationToken))
             ? JobExecutionResult.Deferred(OrderFreshnessGatePolicy.WaitCode, OrderFreshnessGatePolicy.WaitMessage, OrderFreshnessGatePolicy.RecheckDelay)
             : null;
     }
@@ -462,7 +463,7 @@ internal sealed partial class PriceStockService(
         return (null, verdict.Allowed ? StockProjectionDispatchDecision.Dispatch : decision == StockProjectionDispatchDecision.Dispatch ? StockProjectionDispatchDecision.Skip : decision);
     }
 
-    private async Task<JobExecutionResult> DispatchStockProjectionVariant(Guid tenantId, Guid connectionId, Guid variantId, StockProjectionDispatchDecision decision, string correlationId, string trigger, CancellationToken cancellationToken, StockDispatchOrigin? origin = null)
+    private async Task<JobExecutionResult> DispatchStockProjectionVariant(Guid tenantId, Guid connectionId, Guid variantId, StockProjectionDispatchDecision decision, string correlationId, string trigger, CancellationToken cancellationToken, StockDispatchOrigin? origin = null, JobExecutionResult? wait = null)
     {
         if (decision == StockProjectionDispatchDecision.HoldForPricePolicy)
         {
@@ -495,6 +496,7 @@ internal sealed partial class PriceStockService(
             // Already sent or not live on this connection: nothing to send now.
             return JobExecutionResult.Success();
         }
+        if (wait is not null && OrderFreshnessWait.WaitsAfterAll(build.Value!)) { shadowObservations = null; return wait; }
         return await QueueAutomaticPushAsync(tenantId, connectionId, build.Value!, variantId, correlationId, trigger, cancellationToken, followUp: origin?.FollowUp, tier: origin?.Tier ?? StockSendTier.PriceOrIncrease);
     }
 

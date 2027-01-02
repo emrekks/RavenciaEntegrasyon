@@ -1,6 +1,8 @@
+using System.Data.Common;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -129,6 +131,49 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
         Assert.Equal(JobPriorityPolicy.Interactive, back.Priority);
         Assert.Equal(OrderFreshnessGatePolicy.WaitCode, (await AnswerAsync(back)).ErrorCode);
         Assert.Single(await SendsAsync(store));
+    }
+
+    // The wait is skipped for a 0 only. A count that commits between that look at the stock and the build's own read would send its number
+    // without the order read: nothing is queued or saved, the dispatch waits like any other change and sends once the orders are read.
+    [PostgreSqlFact]
+    public async Task StockRaisedBetweenTheLookAndTheBuild_WaitsAfterAll()
+    {
+        var store = await SeedUnreadStoreAsync("N11");
+        await SellAsync(store, 10m);
+        var job = Assert.Single(await DispatchesAsync(store, "order"));
+        var before = await OfferRowAsync(store);
+        var count = new CountBetween(() => CountAsync(store, 15m));
+        await using (var db = database.CreateContext(count))
+            Assert.Equal((JobCompletionKind.Retry, OrderFreshnessGatePolicy.WaitCode), await AnswerOfAsync(Processor(db).ProcessAsync(job.TenantId, job.ConnectionId!.Value, job.JobType, job.PayloadJson, job.CorrelationId, CancellationToken.None, job.Id)));
+        Assert.True(count.Fired);
+        Assert.Empty(await SendsAsync(store));
+        Assert.Equal(before, await OfferRowAsync(store));
+
+        await using (var db = database.CreateContext())
+            await db.SyncCursors.Where(x => x.ConnectionId == store.Connection.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastAttemptAt, DateTimeOffset.UtcNow).SetProperty(x => x.LastSuccessAt, DateTimeOffset.UtcNow.AddSeconds(1)));
+        Assert.Null((await AnswerAsync(job)).ErrorCode);
+        Assert.Equal(15m, Assert.Single(Payload(Assert.Single(await SendsAsync(store)).PayloadJson).Lines).Quantity);
+
+        static async Task<(JobCompletionKind, string?)> AnswerOfAsync(Task<JobExecutionResult> run) => (await run) is var result ? (result.Kind, result.ErrorCode) : default;
+        async Task<string> OfferRowAsync(Store of)
+        {
+            await using var db = database.CreateContext();
+            return System.Text.Json.JsonSerializer.Serialize(await db.ChannelOffers.AsNoTracking().SingleAsync(x => x.Id == of.Offer.Id));
+        }
+    }
+
+    // Runs once, after the query that looks whether the variant is sold out.
+    private sealed class CountBetween(Func<Task> count) : DbCommandInterceptor
+    {
+        public bool Fired { get; private set; }
+
+        public override async ValueTask<InterceptionResult> DataReaderClosingAsync(DbCommand command, DataReaderClosingEventData eventData, InterceptionResult result)
+        {
+            if (Fired || !new[] { "\"Available\"", "\"SafetyStock\"", "\"PlatformCode\"", "LIMIT 1" }.All(part => command.CommandText.Contains(part, StringComparison.Ordinal))) return result;
+            Fired = true;
+            await count();
+            return result;
+        }
     }
 
     private async Task<Store> SeedUnreadStoreAsync(string platform)
