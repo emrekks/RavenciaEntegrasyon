@@ -11,6 +11,9 @@ source "$tests_dir/assert.sh"
 
 work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
+# Where both jobs note their last success for the health watch.
+export RAVENCIA_MONTHLY_STATE="$work/monthly"
+success_noted() { [[ "$(cat "$RAVENCIA_MONTHLY_STATE/$1.last-success" 2>/dev/null)" =~ ^[0-9]{10}$ ]] && echo yes || echo no; }
 bin="$work/bin"
 mkdir -p -- "$bin"
 chmod +x -- "$bin" 2>/dev/null || true
@@ -61,17 +64,27 @@ assert_contains "$alerts" "yeniden başlatma gerekmedi" "no reboot: the report s
 assert_contains "$alerts" "linux-image-virtual 6.14.0.37.35" "the report names the kernel image"
 assert_contains "$alerts" "docker-ce 5:29.1.0-1" "the report names Docker Engine"
 assert_not_contains "$(cat "$work/calls")" "systemctl reboot" "no reboot is started"
+assert_eq "yes" "$(success_noted maintenance)" "the success is noted for the health watch"
 
 : > "$work/reboot-required"
 assert_eq "0" "$(run_maintenance)" "reboot needed: the window finishes"
 assert_contains "$(cat "$work/alerts")" "sunucu şimdi yeniden başlıyor" "reboot: the report is sent before the restart"
 assert_contains "$(cat "$work/calls")" "systemctl reboot --no-block" "reboot: the host is restarted"
 
+# A note that cannot be written (a file stands where its folder should be) stops neither the report nor the restart.
+rm -rf -- "$RAVENCIA_MONTHLY_STATE"; : > "$RAVENCIA_MONTHLY_STATE"
+assert_eq "0" "$(run_maintenance)" "the success cannot be noted: the window still finishes"
+assert_contains "$(cat "$work/alerts")" "sunucu şimdi yeniden başlıyor" "the success cannot be noted: the report goes out"
+assert_contains "$(cat "$work/calls")" "systemctl reboot --no-block" "the success cannot be noted: the host is restarted"
+rm -f -- "$RAVENCIA_MONTHLY_STATE"
+
 assert_eq "0" "$(RAVENCIA_MAINTENANCE_REBOOT=never run_maintenance)" "reboot policy never: the window finishes"
 assert_contains "$(cat "$work/alerts")" "RAVENCIA_MAINTENANCE_REBOOT=never" "reboot policy never: the report says the host was not restarted"
 assert_not_contains "$(cat "$work/calls")" "systemctl reboot" "reboot policy never: no restart"
 
+rm -rf -- "$RAVENCIA_MONTHLY_STATE"
 assert_eq "100" "$(FAKE_UPGRADE_FAILS=1 run_maintenance)" "a failed upgrade fails the unit"
+assert_eq "no" "$(success_noted maintenance)" "a failed upgrade is not noted as a success"
 assert_eq "" "$(cat "$work/alerts")" "a failed upgrade sends no success report (OnFailure= alerts)"
 
 # ---- Monthly restore drill --------------------------------------------------------------------------------------
@@ -93,7 +106,8 @@ if [[ "${1:-}" == --pitr ]]; then
 fi
 echo "Restore drill: isolated resources created."
 [[ -z "${FAKE_DRILL_FAILS:-}" ]] || { echo "Restore drill: migration validation failed." >&2; exit 1; }
-echo "Restore drill passed: backup=$1 schemas=3 migrations=223 tenants=1 api=healthy worker=healthy durationSeconds=72"
+echo "Restore drill rows: ${FAKE_RESTORED_ROWS:-orders=950 products=100 invoices=40}"
+echo "Restore drill passed: backup=$1 schemas=3 migrations=223 tenants=1 api=healthy worker=healthy secrets=${FAKE_SECRETS:-21/21} durationSeconds=72"
 STUB
 cat > "$drill/deploy/backup/offsite-drill.sh" <<'STUB'
 #!/usr/bin/env bash
@@ -111,7 +125,12 @@ case "$1" in
   ps) echo cid-api ;;
   inspect) echo sha256:0000000000000000000000000000000000000000000000000000000000000002 ;;
   run) echo 20261206T161244Z ;;
-  exec) echo "${FAKE_ARCHIVE_MODE:-off}" ;;
+  exec)
+    if [[ "$*" == *uuid_extract_timestamp* ]]; then
+      printf '%s\n' "$*" > "$LIVE_QUERY_LOG"
+      [[ -z "${FAKE_LIVE_ROWS_FAIL:-}" ]] || exit 1
+      echo "${FAKE_LIVE_ROWS:-orders=1000 products=100 invoices=40}"
+    else echo "${FAKE_ARCHIVE_MODE:-off}"; fi ;;
   volume) echo "${FAKE_ARCHIVE_ROOT:-}" ;;
   *) echo "unexpected docker call: $*" >&2; exit 98 ;;
 esac
@@ -121,7 +140,7 @@ chmod +x "$bin"/* "$drill/deploy/scripts/send-alert.sh" "$drill/deploy/backup/"*
 run_drill() {
   local status=0
   : > "$work/alerts"
-  PATH="$bin:$PATH" ALERT_LOG="$work/alerts" bash "$drill/deploy/scripts/monthly-restore-drill.sh" >"$work/drill.out" 2>&1 || status=$?
+  PATH="$bin:$PATH" ALERT_LOG="$work/alerts" LIVE_QUERY_LOG="$work/live-query" bash "$drill/deploy/scripts/monthly-restore-drill.sh" >"$work/drill.out" 2>&1 || status=$?
   printf '%s' "$status"
 }
 
@@ -133,6 +152,25 @@ assert_contains "$alerts" "Google Drive'a giden kopyanın kaydı da doğru, son 
 assert_contains "$alerts" "Drive'da 18 kopya var" "the report keeps the Drive copy count"
 assert_not_contains "$alerts" "passed" "the report carries no raw line"
 assert_contains "$alerts" "offsite-drill.sh restore" "the report still says what the scheduled check does not cover"
+
+assert_contains "$alerts" "Mağaza anahtarları ve öteki şifreli kayıtlar da yedekteki anahtarla açıldı." "the report says that the encrypted values open"
+assert_eq "yes" "$(success_noted restore-drill)" "the passed drill is noted for the health watch"
+
+# The restored rows against live: read-only, and only what live had an hour before the set (19:12 Istanbul) was taken.
+assert_contains "$(cat "$work/live-query")" "default_transaction_read_only=on" "live is asked read-only"
+assert_contains "$(cat "$work/live-query")" "timestamptz '2026-12-06 16:12:44+00' - interval '1 hour'" "live is counted up to the set's own time"
+rm -rf -- "$RAVENCIA_MONTHLY_STATE"
+assert_eq "1" "$(FAKE_RESTORED_ROWS="orders=0 products=100 invoices=40" run_drill)" "a set without live's orders fails the unit"
+assert_contains "$(cat "$work/drill.out")" "the set holds 0 orders, live had 1000 before it was taken" "and says what is missing"
+assert_eq "" "$(cat "$work/alerts")" "a set without live's orders sends no success report"
+assert_eq "no" "$(success_noted restore-drill)" "and is not noted as a success"
+assert_eq "0" "$(FAKE_RESTORED_ROWS="orders=1200 products=300 invoices=40" run_drill)" "rows deleted on live since the set are no fault"
+assert_eq "0" "$(FAKE_LIVE_ROWS_FAIL=1 run_drill)" "live rows that cannot be read do not fail the drill"
+assert_contains "$(cat "$work/drill.out")" "the restored rows were NOT compared with live" "but it says so"
+assert_eq "0" "$(FAKE_SECRETS=20/21 run_drill)" "values that live cannot open either do not fail the drill"
+assert_contains "$(cat "$work/alerts")" "Şifreli 21 kayıttan 20 tanesi açıldı; kalanı canlı panelde de açılmıyor" "the report names how many"
+assert_eq "0" "$(FAKE_SECRETS=unchecked run_drill)" "encrypted values that could not be tried do not fail the drill"
+assert_contains "$(cat "$work/alerts")" "şifreli kayıtların açıldığı bu kez denetlenemedi" "the report says so"
 
 assert_eq "1" "$(FAKE_DRILL_FAILS=1 run_drill)" "a failing drill fails the unit"
 assert_eq "" "$(cat "$work/alerts")" "a failing drill sends no success report"

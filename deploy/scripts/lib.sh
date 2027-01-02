@@ -532,6 +532,15 @@ failed_units_problem() {
   printf 'failed systemd unit(s): %s (journalctl -u <unit>)' "$units"
 }
 
+# The last success of the two monthly jobs, as an epoch in <monthly_state_dir>/<job>.last-success (job: restore-drill, maintenance;
+# monthly-maintenance.sh runs without this file and writes its own). A failed unit forgets itself at a reboot and a job that never started
+# leaves no failed unit at all, so the health watch judges these. Test hook: RAVENCIA_MONTHLY_STATE.
+monthly_state_dir="${RAVENCIA_MONTHLY_STATE:-/var/lib/ravencia-monthly}"
+mark_monthly_done() {
+  { "${sudo_cmd[@]}" mkdir -p -- "$monthly_state_dir" && date -u +%s | "${sudo_cmd[@]}" tee "$monthly_state_dir/$1.last-success" >/dev/null; } \
+    || echo "Could not record the success of $1 in $monthly_state_dir." >&2
+}
+
 # The WAL archive the host published for the off-site copy (offsite-extra/wal/.verified, written by wal-archive.sh ship
 # twice a day) must not be older than <limit hours> (13: the 12 hours between two ships and an hour of slack). The unit
 # ravencia-wal-ship failed on every run from 10 Dec 2026 and nothing showed it. <marker epoch> is the marker's write time,

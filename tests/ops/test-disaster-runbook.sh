@@ -114,6 +114,16 @@ for unit in ravencia-secrets-escrow.service ravencia-alert@.service ravencia-bac
   if [[ -f "$repository_root/deploy/systemd/$unit" ]]; then pass "deploy/systemd/$unit exists"; else fail "deploy/systemd/$unit exists"; fi
 done
 
+# The new server's address never goes into this public repository: the runbook names the places the checks read it from instead.
+assert_not_contains "$runbook" "sunucu IP'sini güncelleyin" "the runbook does not ask for the address in CLAUDE.md"
+assert_contains "$runbook" "gh secret set RAVENCIA_RO_KNOWN_HOSTS --env ship" "the runbook renews the live check's address (ship environment)"
+assert_contains "$runbook" "gh secret set RAVENCIA_RO_KNOWN_HOSTS -R emrekks/ravencia-ozel" "the runbook renews the private repository's address"
+# shellcheck disable=SC2016 # literal text of the runbook
+assert_contains "$runbook" '`ssh-host`' "the runbook renews the private repository's ssh-host file"
+# The panel starts "healthy" without its keys: the runbook asks the API image itself, with a command it knows.
+assert_contains "$runbook" "MarketplaceHub.Api.dll secrets check" "the runbook checks that the encrypted values open"
+assert_contains "$(file_text src/MarketplaceHub.Api/Common/CommandLine.cs)" '"secrets"' "the API knows the secrets command"
+
 # The set is copied into a directory that exists, and the TTL command shows a TTL.
 assert_contains "$runbook" "mkdir -p ~/ravencia-restore" "the runbook creates ~/ravencia-restore before the scp"
 assert_contains "$runbook" "dig +noall +answer panel.ravencia.com A" "the runbook reads the TTL with dig"

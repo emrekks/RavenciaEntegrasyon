@@ -44,6 +44,37 @@ if [[ -n "$media_warning" ]]; then
   "$repository_root/deploy/scripts/send-alert.sh" "$(alert_text "${media_warning#MEDIA_ARCHIVE_WARNING: }" media_alert_text 1 "${media_warning#MEDIA_ARCHIVE_WARNING: }")" || echo "Media archive alert could not be sent." >&2
 fi
 
+# The restored rows against live (read-only): a set that holds clearly fewer orders, products or invoices than live already had an hour
+# before the set was taken is not a copy of live, however well it starts. Live is counted by the moment in the row's own id (version 7), so
+# what came in since the set (an import of thousands of products, a new firm) never counts against it, and rows deleted since cannot
+# either. 95 % leaves room. Live not readable: said, not failed.
+rows_status=0
+postgres_container="$("${sudo_cmd[@]}" docker ps -q --filter label=com.docker.compose.project=marketplacehub \
+  --filter label=com.docker.compose.service=postgres | sed -n 1p)"
+restored_rows="$(grep -m 1 -oE '^Restore drill rows: orders=[0-9]+ products=[0-9]+ invoices=[0-9]+$' "$drill_log" || true)"
+live_rows=""
+if (( drill_status == 0 )) && [[ -n "$postgres_container" && -n "$restored_rows" ]]; then
+  before="timestamptz '${backup_set:0:4}-${backup_set:4:2}-${backup_set:6:2} ${backup_set:9:2}:${backup_set:11:2}:${backup_set:13:2}+00' - interval '1 hour'"
+  live_rows="$("${sudo_cmd[@]}" docker exec -e PGOPTIONS='-c default_transaction_read_only=on -c statement_timeout=60000' "$postgres_container" \
+    psql -X -U marketplacehub -d marketplacehub -Atc "select format('orders=%s products=%s invoices=%s',
+      (select count(*) from sales.orders where uuid_extract_timestamp(\"Id\") < $before),
+      (select count(*) from catalog.products where uuid_extract_timestamp(\"Id\") < $before),
+      (select count(*) from billing.invoices where uuid_extract_timestamp(\"Id\") < $before))" 2>/dev/null || true)"
+fi
+if [[ "$live_rows" =~ ^orders=[0-9]+\ products=[0-9]+\ invoices=[0-9]+$ ]]; then
+  echo "Restore drill: live held $live_rows an hour before the set; ${restored_rows#Restore drill rows: } restored."
+  for name in orders products invoices; do
+    [[ "$live_rows" =~ $name=([0-9]+) ]]; live_count="${BASH_REMATCH[1]}"
+    [[ "$restored_rows" =~ $name=([0-9]+) ]]; restored_count="${BASH_REMATCH[1]}"
+    if (( restored_count * 100 < live_count * 95 )); then
+      echo "Restore drill: the set holds $restored_count $name, live had $live_count before it was taken." >&2
+      rows_status=1
+    fi
+  done
+elif (( drill_status == 0 )); then
+  echo "Restore drill: the restored rows were NOT compared with live (one of the two counts could not be read)."
+fi
+
 # The Google Drive copy (scan report E-1): the upload record and the set it holds, without a key. Its report line says
 # what it could not test here (download and decryption: the owner's manual "offsite-drill.sh restore").
 offsite_status=0
@@ -58,8 +89,6 @@ pitr_status=0
 pitr_log="$(mktemp)"
 trap 'rm -f -- "$drill_log" "$offsite_log" "$pitr_log"' EXIT
 archive_mode=""
-postgres_container="$("${sudo_cmd[@]}" docker ps -q --filter label=com.docker.compose.project=marketplacehub \
-  --filter label=com.docker.compose.service=postgres | sed -n 1p)"
 if [[ -n "$postgres_container" ]]; then
   archive_mode="$("${sudo_cmd[@]}" docker exec "$postgres_container" psql -X -U marketplacehub -d marketplacehub -Atc 'show archive_mode' 2>/dev/null || true)"
 fi
@@ -89,6 +118,10 @@ if (( drill_status != 0 )); then
   echo "Restore drill failed (exit $drill_status)." >&2
   exit "$drill_status"
 fi
+if (( rows_status != 0 )); then
+  echo "Restore drill failed: the backup set holds fewer rows than live did." >&2
+  exit 1
+fi
 if (( offsite_status != 0 )); then
   echo "Off-site copy check failed (exit $offsite_status)." >&2
   exit "$offsite_status"
@@ -97,6 +130,9 @@ if (( pitr_status != 0 )); then
   echo "Point-in-time drill failed (exit $pitr_status)." >&2
   exit "$pitr_status"
 fi
+
+# For the health watch, which says when no drill has passed for 40 days (healthwatch.sh); a stamp that cannot be written fails nothing.
+mark_monthly_done restore-drill
 
 # A passed drill is reported too (audit OPS-018/K4): a month without this message means the drill did not run. A failure
 # is reported by the unit's OnFailure=. The Drive download and decryption stay the owner's manual step.

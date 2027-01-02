@@ -76,6 +76,8 @@ problem_text_tr() {
     printf "Google Drive'daki son tam yedek %s saat önce alınmış (uyarı sınırı %s saat)" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
   elif [[ "$line" == 'the last Google Drive copy carries no WAL archive'* ]]; then
     printf "Google Drive'a giden son yedekte veritabanının ara yedeği yok"
+  elif [[ "$line" == 'the last Google Drive copy carries no secrets escrow'* ]]; then
+    printf "Google Drive'a giden son yedekte sunucu anahtarlarının yedeği yok; sunucu kaybolursa mağaza anahtarları o yedekle açılmaz"
   elif [[ "$line" =~ ^the\ WAL\ archive\ in\ the\ last\ Google\ Drive\ copy\ is\ ([0-9]+)h\ old\ \(limit\ ([0-9]+)h ]]; then
     printf "Google Drive'a giden son yedekteki veritabanı ara yedeği %s saatlik (uyarı sınırı %s saat)" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
   elif [[ "$line" =~ ^Google\ Drive\ has\ ([0-9]+)\ MiB\ free,.*\(~([0-9]+)\ MiB ]]; then
@@ -241,12 +243,32 @@ maintenance_text() {
   [[ -z "$2" ]] || printf '\n\nKurulu sürümler: %s' "$2"
 }
 
+# monthly_overdue_text <restore-drill|maintenance> <days>: no success of a monthly job for that long (healthwatch.sh).
+monthly_overdue_text() {
+  case "$1" in
+    restore-drill) printf 'Aylık yedek denemesi %s gündür başarıyla bitmedi. Yedekler alınmaya devam ediyor; yalnız geri yüklenebildikleri bu süredir denenmedi.' "$2" ;;
+    maintenance) printf 'Aylık sunucu bakımı %s gündür yapılmadı. Sunucunun güvenlik güncellemeleri bu süredir kurulmadı; panel çalışmaya devam ediyor.' "$2" ;;
+    *) return 1 ;;
+  esac
+  printf '\n\nNe yapmalısın: Ravencia projesine "aylık %s çalışmadı" yaz; nedenine bakılır. Bu uyarı bir kez gelir, iş kendi saatinde (ayın ilk pazarı) yeniden denenir.' \
+    "$([[ "$1" == maintenance ]] && printf 'bakım' || printf 'yedek denemesi')"
+}
+
 # drill_text "<Restore drill passed line>" "<Off-site record check line>" "<PITR drill line or empty>": the passed monthly drill. The
 # lines themselves are in the drill's journal; a figure that is not in them is left out.
 drill_text() {
   local set_time="" drive=""
   [[ ! "$1" =~ backup=([^ ]+) ]] || set_time=" ($(backup_time_tr "${BASH_REMATCH[1]}"))"
   printf 'Aylık yedek denemesi başarılı. Sunucudaki en yeni yedek%s ayrı bir ortama geri yüklendi ve panel onunla açıldı.' "$set_time"
+  if [[ "$1" =~ secrets=([0-9]+)/([0-9]+) ]]; then
+    if (( BASH_REMATCH[1] == BASH_REMATCH[2] )); then
+      printf ' Mağaza anahtarları ve öteki şifreli kayıtlar da yedekteki anahtarla açıldı.'
+    else
+      printf ' Şifreli %s kayıttan %s tanesi açıldı; kalanı canlı panelde de açılmıyor, yani yedek sağlam. Hangileri olduğuna bakılması için Ravencia projesine yaz.' "${BASH_REMATCH[2]}" "${BASH_REMATCH[1]}"
+    fi
+  elif [[ "$1" == *secrets=unchecked* ]]; then
+    printf ' Yedekteki şifreli kayıtların açıldığı bu kez denetlenemedi.'
+  fi
   [[ ! "$2" =~ copiedHoursAgo=([0-9]+) ]] || drive=", son kopya ${BASH_REMATCH[1]} saat önce gitmiş"
   [[ ! "$2" =~ driveCopies=([0-9]+) ]] || drive+=", Drive'da ${BASH_REMATCH[1]} kopya var"
   [[ -z "$2" ]] || printf " Google Drive'a giden kopyanın kaydı da doğru%s." "$drive"

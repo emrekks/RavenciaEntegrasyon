@@ -118,6 +118,7 @@ db_container="${resource_prefix}_db"
 migrate_container="${resource_prefix}_migrate"
 api_container="${resource_prefix}_api"
 worker_container="${resource_prefix}_worker"
+secrets_container="${resource_prefix}_secrets"
 network="${resource_prefix}_network"
 db_volume="${resource_prefix}_db_data"
 private_volume="${resource_prefix}_private"
@@ -135,7 +136,7 @@ cleanup() {
     rm -rf -- "$temporary_root" ${escrow_root:+"$escrow_root"}
     return
   fi
-  sudo docker rm -f "$worker_container" "$api_container" "$migrate_container" "$db_container" >/dev/null 2>&1 || true
+  sudo docker rm -f "$worker_container" "$api_container" "$secrets_container" "$migrate_container" "$db_container" >/dev/null 2>&1 || true
   sudo docker volume rm "$private_volume" "$db_volume" >/dev/null 2>&1 || true
   sudo docker network rm "$network" >/dev/null 2>&1 || true
   rm -rf -- "$temporary_root"
@@ -365,6 +366,55 @@ sudo docker exec "$db_container" psql -U marketplacehub -d marketplacehub -v ON_
   where \"Status\" in ('PENDING', 'LEASED', 'RETRY_SCHEDULED', 'BLOCKED');
 "
 echo "Restore drill: restored scheduler and pending jobs isolated."
+# What the set holds, for the monthly drill, which compares it with live (monthly-restore-drill.sh).
+row_counts="$(sudo docker exec "$db_container" psql -X -U marketplacehub -d marketplacehub -Atc \
+  "select format('orders=%s products=%s invoices=%s', (select count(*) from sales.orders), (select count(*) from catalog.products), (select count(*) from billing.invoices))")"
+echo "Restore drill rows: $row_counts"
+
+# A panel without its keys starts and answers "healthy" all the same, so the restored keys are tried on the restored data: the key ring of
+# the set holds at least one key, and the API image's "secrets check" opens the encrypted values (store keys, webhook and authenticator
+# secrets, invoice recipients). Before the API starts, which would put a fresh key into an empty ring. Counts only, never a value.
+restored_keys="$(sudo docker run --rm -v "$private_volume:/restore:ro" "$postgres_image" \
+  sh -ceu 'find /restore/dp-keys -maxdepth 1 -type f -name "key-*.xml" -size +0c | wc -l')"
+[[ "$restored_keys" =~ ^[1-9][0-9]*$ ]] || { echo "Restore drill: the backup holds no Data Protection key (dp-keys is empty): no store key, authenticator or invoice recipient could be read after a loss." >&2; exit 1; }
+# secrets_check [extra docker arguments]: its "Secrets check:" line; nothing when it gave none (an image from before the command).
+secrets_check() {
+  local output
+  sudo docker rm -f "$secrets_container" >/dev/null 2>&1 || true
+  output="$(sudo timeout 300 docker run --rm --name "$secrets_container" "${common_args[@]}" \
+    -v "$app_connection_file:/run/secrets/app_db_connection:ro" "$@" "$app_image" api/MarketplaceHub.Api.dll secrets check 2>&1)" || true
+  grep -m 1 -E '^Secrets check: readable=[0-9]+ total=[0-9]+( [A-Za-z]+=[0-9]+/[0-9]+)*$' <<<"$output" || true
+}
+secrets_result=unchecked
+secrets_line="$(secrets_check)"
+if [[ "$secrets_line" =~ readable=([0-9]+)\ total=([0-9]+) ]] && (( BASH_REMATCH[2] > 0 )); then
+  secrets_readable="${BASH_REMATCH[1]}"
+  secrets_total="${BASH_REMATCH[2]}"
+  echo "Restore drill: $secrets_line"
+  if (( secrets_readable == 0 )); then
+    echo "Restore drill: none of the $secrets_total encrypted values opens with the restored key ring and the certificate in $secrets_root." >&2
+    exit 1
+  elif (( secrets_readable < secrets_total )); then
+    # Some do not open. Values the live panel cannot open either are no fault of the backup: the same restored data is read once more with
+    # the live key ring (mounted read-only). Not with the escrow's certificate, whose own age could hide behind that answer.
+    live_keys_volume="${RAVENCIA_DRILL_LIVE_KEYS_VOLUME:-marketplacehub_dp_keys}"
+    live_line=""
+    if [[ -z "$escrow_root" ]] && sudo docker volume inspect "$live_keys_volume" >/dev/null 2>&1; then
+      live_line="$(secrets_check -v "$live_keys_volume:/var/lib/marketplacehub-live-keys:ro" -e DataProtection__KeysRoot=/var/lib/marketplacehub-live-keys)"
+    fi
+    if [[ ! "$live_line" =~ readable=([0-9]+)\  ]]; then
+      echo "Restore drill: $(( secrets_total - secrets_readable )) of $secrets_total encrypted values do not open with the restored keys, and the live keys could not be asked for comparison." >&2
+      exit 1
+    elif (( BASH_REMATCH[1] > secrets_readable )); then
+      echo "Restore drill: the restored keys open $secrets_readable of $secrets_total encrypted values, the live ones ${BASH_REMATCH[1]}: the backup lacks a key." >&2
+      exit 1
+    fi
+    echo "Restore drill: the live keys do not open the other $(( secrets_total - secrets_readable )) either, so the backup is not at fault."
+  fi
+  secrets_result="$secrets_readable/$secrets_total"
+else
+  echo "Restore drill: whether the encrypted values open was NOT checked (this image has no \"secrets check\", or it gave no answer)."
+fi
 
 sudo docker run -d --name "$api_container" "${common_args[@]}" \
   -v "$app_connection_file:/run/secrets/app_db_connection:ro" \
@@ -398,5 +448,5 @@ fi
 echo "Restore drill: Worker health passed."
 
 duration_seconds="$(( $(date -u +%s) - started_at ))"
-printf 'Restore drill passed: backup=%s schemas=%s migrations=%s tenants=%s api=healthy worker=healthy roles=%s durationSeconds=%s\n' \
-  "$backup_set" "$schema_count" "$migration_count" "$tenant_count" "$roles_label" "$duration_seconds"
+printf 'Restore drill passed: backup=%s schemas=%s migrations=%s tenants=%s api=healthy worker=healthy secrets=%s roles=%s durationSeconds=%s\n' \
+  "$backup_set" "$schema_count" "$migration_count" "$tenant_count" "$secrets_result" "$roles_label" "$duration_seconds"

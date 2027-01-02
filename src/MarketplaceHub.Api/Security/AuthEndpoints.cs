@@ -19,7 +19,7 @@ public static class AuthEndpoints
     // password change, authenticator changes) per session, in a bucket of their own.
     public const string SignInRateLimit = "auth";
     public const string StepRateLimit = "auth-step";
-    private const string TotpPurpose = "MarketplaceHub.Totp.v1";
+    internal const string TotpPurpose = "MarketplaceHub.Totp.v1";
 
     public static RouteGroupBuilder MapAuthEndpoints(this IEndpointRouteBuilder endpoints)
     {

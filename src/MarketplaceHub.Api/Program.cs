@@ -133,8 +133,11 @@ builder.Services.AddOpenApi("v1", options => options
     .AddOperationTransformer<MarketplaceHub.Api.Common.OpenApiOperationContract>()
     .AddDocumentTransformer<MarketplaceHub.Api.Common.OpenApiContract>());
 
+// The check only reads: an empty or damaged key ring must stay as it is, not get a fresh key that hides the loss.
+if (args is ["secrets", "check"]) builder.Services.Configure<Microsoft.AspNetCore.DataProtection.KeyManagement.KeyManagementOptions>(options => options.AutoGenerateKeys = false);
+
 var app = builder.Build();
-var isAdministrativeCommand = args.Any(argument => argument is "migrate" or "bootstrap" or "healthcheck");
+var isAdministrativeCommand = args.Any(argument => argument is "migrate" or "bootstrap" or "healthcheck" or "secrets");
 if (!isAdministrativeCommand && builder.Environment.IsDevelopment() && string.Equals(builder.Configuration["MARKETPLACEHUB_ENVIRONMENT"], "PILOT_LOCAL", StringComparison.OrdinalIgnoreCase))
 {
     await using var seedScope = app.Services.CreateAsyncScope();
@@ -153,6 +156,7 @@ if (args is ["identity", "reset-password", var resetEmail, var resetReason])
     return;
 }
 if (await PlatformTenantCommands.RunAsync(args, app.Services, Console.Out, CancellationToken.None)) return;
+if (await StoredSecretsCheck.RunAsync(args, app.Services, Console.Out, CancellationToken.None)) return;
 
 app.UseForwardedHeaders();
 // Queue monitoring is for the server's own network (see FetchMetadata.IsFromServerNetwork). At the edge,

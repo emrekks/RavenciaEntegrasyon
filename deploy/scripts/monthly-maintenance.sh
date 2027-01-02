@@ -74,6 +74,11 @@ printf '%s\n' "$versions"
 # shellcheck disable=SC2016
 summary="$(printf '%s\n' "$versions" | awk '$1 == "linux-image-virtual" || $1 == "docker-ce" { printf "%s%s %s", sep, $1, $2; sep = ", " }')"
 
+# For the health watch (healthwatch.sh), which says when no window has finished for 40 days. Never in the way of the reboot below.
+monthly_state_dir="${RAVENCIA_MONTHLY_STATE:-/var/lib/ravencia-monthly}"
+{ mkdir -p -- "$monthly_state_dir" && date -u +%s > "$monthly_state_dir/maintenance.last-success"; } \
+  || echo "Could not record the success of the maintenance in $monthly_state_dir." >&2
+
 if [[ -e "$reboot_file" ]]; then
   echo "Reboot required by: $(tr '\n' ' ' < "$reboot_file.pkgs" 2>/dev/null || echo unknown)"
   if [[ "$reboot_policy" == never ]]; then

@@ -96,6 +96,7 @@ case "$1" in
       *pg_stat_archiver*) printf '%s\n' "${ARCHIVER:-on 60 0 f}" ;;
       *driveQuotaLimit*) printf '%s\n' "${SPACE_STATE:-}" ;;
       *walDeltaStaleSince*) printf '%s\n' "${DELTA_STATE:-}" ;;
+      *extra/escrow/%*) printf '%s\n' "${ESCROW_COPY:-}" ;;
       *offsite-backup-state*) printf '%s\n' "$DRIVE_STATE" ;;
     esac ;;
 esac
@@ -484,5 +485,52 @@ assert_contains "$(last)" "- tenant isolation refusals not read from the journal
 rm -f "$work/journal-down"
 isolation_watch "$(( at + 200000 ))" >/dev/null || true
 assert_eq "4" "$(sent 'Kiracı ayrımı bir')" "however long the stop, what it left unread is told"
+
+# 10. The two monthly jobs: 40 days without a success is told once by e-mail or webhook and stays as a note; it is never a problem line, which
+# would repeat every hour until the next first Sunday. Before the first recorded success the days count from the first look.
+rm -rf "$work/state" "$work/volatile" "$work/monthly" "$work/alerts" "$work/journal"; mkdir -p "$work/state" "$work/monthly"
+export RAVENCIA_MONTHLY_STATE="$work/monthly"
+day=86400
+# The day moves, so the WAL publication and the newest set (both of today) may be as old as they like here.
+monthly_watch() { RAVENCIA_WAL_OFFSITE_MAX_AGE_HOURS=99999 RAVENCIA_BACKUP_MAX_AGE_HOURS=99999 RAVENCIA_HEALTHWATCH_NOW="$(( at + $1 * day ))" alert_watch; }
+status=0; output="$(monthly_watch 0)" || status=$?
+assert_eq "0 0" "$status $(sent 'Aylık')" "the first look after the release raises no alarm ($output)"
+echo "$(( at + 2 * day ))" > "$work/monthly/maintenance.last-success"
+status=0; output="$(monthly_watch 39)" || status=$?
+assert_eq "0 0" "$status $(sent 'Aylık')" "39 days are within two first Sundays ($output)"
+status=0; output="$(monthly_watch 41)" || status=$?
+assert_eq "0" "$status" "a missed drill is an incident of its own, not a problem of the server ($output)"
+assert_eq "1 0" "$(sent 'Aylık yedek denemesi 41 gündür başarıyla bitmedi') $(sent 'Aylık sunucu bakımı')" "the drill without a success is told, the maintenance with one is not"
+assert_contains "$(last)" "note: the monthly restore-drill has not succeeded for 41 days" "and noted in last.txt"
+monthly_watch 42 >/dev/null || true
+assert_eq "1 1" "$(sent 'Aylık yedek denemesi') $(sent 'Aylık sunucu bakımı 40 gündür yapılmadı')" "once; the maintenance follows on its own day"
+echo "$(( at + 43 * day ))" > "$work/monthly/restore-drill.last-success"
+monthly_watch 44 >/dev/null || true
+assert_not_contains "$(last)" "restore-drill has not succeeded" "a success clears the note"
+monthly_watch 84 >/dev/null || true
+assert_eq "2" "$(sent 'Aylık yedek denemesi 41 gündür başarıyla bitmedi')" "the next miss is a new incident"
+unset RAVENCIA_MONTHLY_STATE
+
+# 11. The escrow in the last Google Drive copy, while it is switched on (the flag file, so a copy of the scripts with secrets of its own).
+watched="$work/watched/deploy"
+mkdir -p "$watched/secrets" "$work/backup/offsite-extra/escrow"
+cp -R "$repository_root/deploy/scripts" "$repository_root/deploy/backup" "$watched/"
+printf '#!/usr/bin/env bash\necho "Secrets escrow is fresh."\n' > "$watched/backup/secrets-escrow.sh"
+touch -d "3 hours ago" "$work/backup/offsite-extra/escrow/.verified"
+escrow_watch() { ESCROW_COPY="$1" RAVENCIA_FAIL2BAN_CHECK_SCRIPT="$work/f2b-check.sh" PATH="$work/bin:$PATH" BACKUP_ROOT="$work/backup" RAVENCIA_HEALTHWATCH_STATE="$work/state" \
+  RAVENCIA_HEALTHWATCH_VOLATILE="$work/volatile" RAVENCIA_HEALTHWATCH_UPTIME_FILE="$work/uptime" bash "$watched/scripts/healthwatch.sh" 2>&1; }
+just_now="$(date +%s)"
+status=0; output="$(escrow_watch "$just_now f")" || status=$?
+assert_eq "0" "$status" "the escrow switched off: a copy without one is fine ($output)"
+touch "$watched/secrets/secrets_escrow.enabled"
+status=0; output="$(escrow_watch "$just_now t")" || status=$?
+assert_eq "0" "$status" "a copy that carries the escrow is fine ($output)"
+status=0; output="$(escrow_watch "$just_now f")" || status=$?
+assert_eq "1" "$status" "a copy without the escrow published three hours before is a problem"
+assert_contains "$(last)" "- the last Google Drive copy carries no secrets escrow" "and says so"
+status=0; output="$(escrow_watch "$(( just_now - 7200 )) f")" || status=$?
+assert_eq "0" "$status" "a copy that had begun before the escrow was published is not judged ($output)"
+status=0; output="$(escrow_watch "")" || status=$?
+assert_eq "0" "$status" "a record without the parts is not judged ($output)"
 
 finish "healthwatch record and off-site ages"

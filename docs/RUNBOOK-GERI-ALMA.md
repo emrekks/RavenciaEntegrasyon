@@ -361,14 +361,23 @@ Sunucu › Yedek). `deploy/backup/offsite-copy.sh` (rclone) ikincil sunucu yolud
 `ravencia-restore-drill.timer` her ayın ilk Pazar'ı 22:00 TR'de en yeni seti izole konteynerlere geri
 yükler; başarısızlıkta alarm gelir, **başarıda da** alarm kanallarına (panelin e-postası ve/veya webhook) tek satırlık
 rapor gider ("Aylık yedek denemesi başarılı. …": hangi yedek, Drive kopyasının durumu; ham sonuç satırları günlüktedir;
-`monthly-restore-drill.sh`): ayın ilk Pazar gecesinden sonra bu mesaj gelmediyse tatbikat çalışmamıştır.
+`monthly-restore-drill.sh`): ayın ilk Pazar gecesinden sonra bu mesaj gelmediyse tatbikat çalışmamıştır; 40 gün başarı yoksa
+healthwatch uyarır (CI-CD-DEPLOY.md "Healthwatch").
+Konteynerlerin sağlıklı açılması yetmez (panel anahtarsız ve boş veritabanıyla da açılır), bu yüzden tatbikat ayrıca denetler:
+- **Anahtarlar:** sette en az bir Data Protection anahtarı olmalı ve geri yüklenen anahtar halkası + sertifika, geri yüklenen şifreli kayıtları
+  açmalı (API imajının `secrets check` komutu: mağaza anahtarları, webhook ve doğrulayıcı sırları, faturalarda kullanılmış her anahtardan bir alıcı kaydı;
+  yalnız sayı yazar: `Secrets check: readable=… total=…`). Hiçbiri açılmazsa tatbikat düşer. Bir kısmı açılmazsa aynı kayıtlar canlı anahtar
+  halkasıyla (salt okunur) yeniden denenir: canlı daha çoğunu açıyorsa yedekte anahtar eksiktir ve tatbikat düşer, canlı da açamıyorsa kusur
+  yedekte değildir, rapor bunu söyler. Komutu tanımayan eski bir imajda satır `secrets=unchecked` der, tatbikat düşmez.
+- **Satırlar:** geri yüklenen sipariş, ürün ve fatura sayısı, canlıda setten bir saat önce var olanların %95'inden azsa tatbikat düşer
+  (canlıda salt okunur sayım; canlı okunamazsa yalnız yazılır).
 Sonucu görmek: `journalctl -u ravencia-restore-drill -n 50`. Elle çalıştırmak: `sudo systemctl start ravencia-restore-drill.service`.
 Zamanlayıcının ilk gerçek çalışması 6 Aralık 2026'da geçti (set `20261206T161244Z`, 72 sn).
 WAL arşivi açıkken (`archive_mode=on`, bölüm 9a) aynı çalışma ayrıca `restore-drill.sh --pitr` ile 30 dk öncesine
 zamana dönük bir kurtarma dener ve raporuna "Veritabanı ara yedekten yarım saat öncesine de geri getirilebildi." cümlesini ekler (günlükte `PITR drill passed: … durationSeconds=`); arşiv kapalıysa atlar. En eski taban yedek 30 dk'dan gençse
 (arşivin açıldığı gün) adım ATLANIR ve başarısız sayılmaz; arşiv açıkken hiç taban yedek yoksa başarısız olur (gerçek alarm).
 Aynı mantıkla aylık bakım (`ravencia-maintenance.timer`, ayın ilk Pazar'ı 01:00 UTC) bittiğinde de rapor gönderir
-(`monthly-maintenance.sh`); zamanlayıcı `Persistent` olmadığı için kaçan pencere sonradan yapılmaz, mesajın gelmemesi bunu gösterir.
+(`monthly-maintenance.sh`); zamanlayıcı `Persistent` olmadığı için kaçan pencere sonradan yapılmaz. Mesajın gelmemesi bunu gösterir, 40 gün sonra healthwatch da uyarır.
 
 **Drive kopyası (zamanlı kısım, anahtarsız):** aynı tatbikat sonunda `deploy/backup/offsite-drill.sh record` çalışır.
 Sunucuda ne Google yetkisi (yenileme belirteci veritabanında şifreli, yalnız uygulama kullanır) ne de age **özel** anahtarı

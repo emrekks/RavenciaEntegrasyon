@@ -16,8 +16,8 @@ denetlenir; ama bir adım uygulandığında farklı davranırsa belge düzeltili
 - **Veri:** Drive'daki en yeni kopyanın zamanına kadar kayıp olur (eski sunucunun diski okunabiliyorsa onun yerel seti daha yenidir, adım 0). Sırayla:
   1. Drive kopyası gecede bir kez, tam 00:00 İstanbul'da (21:00 UTC) gönderilir ve o akşamın 20:30 UTC (23:30 İstanbul) setini taşır; set o saatte henüz doğrulanmamışsa kopya onu en çok bir saat bekler (sahip, 18 Aralık 2026; yerel setler yine günde iki kez, 08:59 ve 20:30 UTC, alınır ama sabah seti Drive'a gitmez). En kötü durumda yaklaşık 24-25 saatlik yazma kaybı olur. Gecenin kopyası düşüp yeniden denenirken (15 dk, 30 dk, 1 sa, 2 sa, sonra 4 saatte bir) kayıp o kadar uzar; healthwatch 26 saati geçen kopyayı alarm verir.
   2. Yerel WAL arşivi yalnız diski sağlam bir sunucuda kaybı dakikalara indirir.
-  3. Sunucu dışındaki tek WAL, `ravencia-wal-ship` paketidir: her gün 08:45 ve 20:45 UTC'de en yeni taban yedeği ve sonrasındaki WAL'ı age ile şifreleyip `extra/wal/wal-archive.tar.age` yapar; gecelik Drive kopyası (21:00) 20:45 paketini sete ekler (08:45 paketi sunucuda kalır, 20:45 paketi onu kapsar).
-  4. Akşam paketi setten (20:30) ~15 dk SONRA kesilir, yani setten yalnız ~15 dk yeni WAL taşır; bu WAL'la geri dönüş tatbik edilmediği için sunucu dışı kurtarma noktası yine son Drive setidir ve en kötü kayıp yaklaşık 24-25 saattir (gecenin kopyası Drive'a yazılmadan hemen önce kayıp).
+  3. Sunucu dışındaki tek WAL, `ravencia-wal-ship` paketidir: her gün 08:45 ve 20:45 UTC'de en yeni taban yedeği (her gün 02:30 UTC'de alınır) age ile şifreleyip `extra/wal/wal-archive.tar.age` yapar; gecelik Drive kopyası (21:00) 20:45 paketini sete ekler (08:45 paketi sunucuda kalır).
+  4. 15 dakikalık artıklar açıkken (madde 6) pakette yalnız tabanın tutarlı açılması için gereken WAL vardır (tabanın başından bitişine): tek başına paket 02:30'daki hâli verir, akşam setinden (20:30) ESKİDİR. Tabandan sonraki WAL yalnız `wal-delta` klasöründedir. Artıklar kapalıysa paket tabandan sonraki bütün WAL'ı taşır. İki durumda da sunucu dışı kurtarma noktası son Drive setidir ve en kötü kayıp yaklaşık 24-25 saattir (gecenin kopyası Drive'a yazılmadan hemen önce kayıp).
   5. Adım 8 yalnız `database.dump` ile geri yükler; Drive'daki WAL paketiyle zamana geri dönüş sunucu kaybı için tatbik EDİLMEDİ. Setin kendisi ise 22 Aralık 2026'da Drive'dan indirilip sahibin özel anahtarıyla açıldı ve `database.dump` geri yüklendi ("Tatbikat ve ölçüm kaydı").
   6. 15 dakikalık sürekli akış (`ravencia-wal-delta.timer` + worker'ın Drive kopyalayıcısı) 21 Aralık 2026'dan beri AÇIKTIR: tek anahtarı `MARKETPLACEHUB_WAL_DELTA_DRIVE` (varsayılan `true`; `production.env`'de `false` kapatır); sunucu zamanlayıcısı her deploy'da kurulur ve worker'ın anahtarını izler, sunucuda ayrı bayrak yoktur.
   7. Böylece Drive'da son setten sonraki WAL artıkları 15 dakikada bir durur (Drive'da gece kopyasının payı kaldıkça) ve sunucu dışı kayıp saatlerden ~15-30 dakikaya inebilir; ama artıklarla geri dönüş sahibin anahtarıyla provası yapılana kadar bu runbook'un kurtarma noktası yine son Drive setidir (aşağıda; RUNBOOK-GERI-ALMA bölüm 9a).
@@ -122,7 +122,7 @@ docker-compose-plugin=<sürüm>`. Aylık bakım Docker paketlerini apt hold'da t
 ```bash
 cd ~ && git clone https://github.com/<sahip>/<depo>.git RavenciaEntegrasyon      # adres: `git remote get-url origin` (ana makinede)
 cd ~/RavenciaEntegrasyon
-sudo install -m 0644 deploy/docker/daemon.json /etc/docker/daemon.json && sudo systemctl restart docker
+sudo install -D -m 0644 deploy/docker/daemon.json /etc/docker/daemon.json && sudo systemctl restart docker
 sudo install -d /etc/systemd/journald.conf.d
 printf '[Journal]\nSystemMaxUse=2G\nMaxRetentionSec=30day\n' | sudo tee /etc/systemd/journald.conf.d/ravencia.conf >/dev/null
 sudo systemctl restart systemd-journald
@@ -345,6 +345,10 @@ Worker sayısını `production.env`'deki `MARKETPLACEHUB_WORKER_REPLICAS` belirl
 taşınır. Satır yoksa (adım 5b'nin yazdığı dosyada yoktur) tek worker çalışır ve toplam dört konteyner görünür; ikinci worker
 RUNBOOK-GERI-ALMA bölüm 17.
 
+Anahtarlar geri geldi mi: panel anahtarsız da açılır ve "sağlıklı" görünür, bu yüzden ayrıca sorun (yalnız sayı yazar):
+`sudo docker exec $(sudo docker ps -q --filter label=com.docker.compose.service=api | head -n 1) dotnet api/MarketplaceHub.Api.dll secrets check`.
+`readable` ile `total` eşit olmalı; 0 ise `dp-keys` ya da sertifika yanlıştır (adım 5 ve 8).
+
 Panelde oturum açın (emanet yoksa kurtarma kodları geçersizdir; sahip hesabıyla `identity reset-mfa`, RUNBOOK-OLAY 2.2).
 Entegrasyonlar'da bağlantıların durumuna bakın; emanet yoksa kimlik bilgileri okunamaz, her bağlantıya yeniden girilir.
 İşlem Takibi'nde `RESTORE_QUARANTINE` kodlu işler karantinadadır: **her birini pazaryeri ve fatura sağlayıcısı panelinde
@@ -369,7 +373,18 @@ Doğrulama: `gh workflow run deploy.yml --ref main` canlı sürüm için birkaç
 (adım 9 `.last-success`'i yazdı); SSH yolu çalışıyor demektir. Sonra yerel `deploy_key*` dosyalarını silin.
 
 Claude'un salt okunur kontrolleri (`/prod-sql`, `/prod-logs`) için yeni makinede:
-`bash deploy/scripts/install-readonly-access.sh "$(cat ravencia_ro.pub)"`; `CLAUDE.md`'deki sunucu IP'sini güncelleyin.
+`bash deploy/scripts/install-readonly-access.sh "$(cat ravencia_ro.pub)"`. Adresi **herkese açık depoya yazmayın** (`CLAUDE.md`,
+belge, commit ya da dal adı); kontroller onu şu üç yerden okur, üçünü de güncelleyin (kendi bilgisayarınızda, `known_hosts_line`
+yukarıdaki dosyadır):
+
+```bash
+gh secret set RAVENCIA_RO_KNOWN_HOSTS --env ship < known_hosts_line                       # yayının canlı denetimi
+gh secret set RAVENCIA_RO_KNOWN_HOSTS -R emrekks/ravencia-ozel < known_hosts_line         # proje ve bulut oturumlarının canlı okuması
+```
+
+Üçüncüsü özel depo `emrekks/ravencia-ozel` içindeki `ssh-host` dosyasının ilk satırıdır (bilgisayardaki `/prod-logs`, `/prod-sql`,
+`ship.sh`). `ravencia_ro` anahtarı da yenilendiyse özel anahtar aynı iki yere `RAVENCIA_RO_SSH_KEY` adıyla yazılır (CI-CD-DEPLOY
+"Notlar" ve "Gizli değerler: `ship` environment'ı").
 
 ## 12. Zamanlayıcılar, emanet, CrowdSec
 

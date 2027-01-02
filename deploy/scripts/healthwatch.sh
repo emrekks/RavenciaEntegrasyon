@@ -17,6 +17,8 @@ set -Eeuo pipefail
 #     (RAVENCIA_WAL_OFFSITE_MAX_AGE_HOURS, default 13) and of the last Google Drive copy and the WAL it carried
 #     (RAVENCIA_DRIVE_COPY_MAX_AGE_HOURS, default 26), and while the worker's WAL delta switch is on, archived WAL that no
 #     15-minute delta took (RAVENCIA_WAL_DELTA_MAX_WAIT_MINUTES, default 60) and the deltas' stale mark on the Drive side;
+#   - the secrets escrow in the last Google Drive copy, while it is switched on, and the last success of the two monthly jobs
+#     (RAVENCIA_MONTHLY_MAX_AGE_DAYS, default 40);
 #   - Google Drive's free space, as the worker last read it, against the next full copy (the last copy + 10 %);
 #   - every run writes <state dir>/last.txt (time, ok or the problems, whether an alert channel exists): the record
 #     that stays when no alert channel is configured, printed by the read-only "host" request;
@@ -327,6 +329,29 @@ if "${sudo_cmd[@]}" test -e "$repository_root/deploy/secrets/secrets_escrow.enab
   if (( escrow_status != 0 )); then problems+=("${escrow_output##*$'\n'}$escrow_hint (secrets-escrow.sh)"); fi
 fi
 
+# The two monthly jobs (ravencia-restore-drill, ravencia-maintenance) that have not succeeded for RAVENCIA_MONTHLY_MAX_AGE_DAYS (40: two
+# first Sundays are at most 35 days apart): the host was down in that hour, or a failure was forgotten at a reboot. Counted from the last
+# success (lib.sh mark_monthly_done), or from the first look while there is none. Like the order reads above an incident of its own, told
+# once: its next turn may be weeks away, and an hourly repeat would bury the other alerts. Until then it stays as a note in last.txt.
+for monthly_job in restore-drill maintenance; do
+  monthly_since="$(read_state "monthly_${monthly_job}_since")"
+  [[ "$monthly_since" =~ ^[0-9]+$ ]] || monthly_since="$now"
+  write_state "monthly_${monthly_job}_since" "$monthly_since"
+  monthly_done="$("${sudo_cmd[@]}" cat -- "$monthly_state_dir/$monthly_job.last-success" 2>/dev/null || true)"
+  if [[ "$monthly_done" =~ ^[0-9]+$ ]] && (( monthly_done > monthly_since )); then monthly_since="$monthly_done"; fi
+  monthly_days="$(( (now - monthly_since) / 86400 ))"
+  if (( monthly_days >= ${RAVENCIA_MONTHLY_MAX_AGE_DAYS:-40} )); then
+    notes+=("the monthly $monthly_job has not succeeded for $monthly_days days (journalctl -u ravencia-$monthly_job)")
+    echo "Note: ${notes[-1]}"
+    if { [[ "$remembered" == true && "$(read_state "monthly_${monthly_job}_alerted" false)" != true ]] || alert_without_state_due; } \
+      && alert "$(alert_text "${notes[-1]}" monthly_overdue_text "$monthly_job" "$monthly_days")"; then
+      write_state "monthly_${monthly_job}_alerted" true
+    fi
+  elif [[ "$(read_state "monthly_${monthly_job}_alerted" false)" == true ]]; then
+    write_state "monthly_${monthly_job}_alerted" false
+  fi
+done
+
 # Newest backup set in the staging volume (11:59 and 23:30 Istanbul and before
 # every deploy). 30 hours leaves room for one missed run; after a stop the backup
 # timer's Persistent=true catch-up runs within the first minutes after boot.
@@ -352,6 +377,22 @@ if [[ -n "$backup_mountpoint" ]]; then
     fi
   else
     problems+=("no backup set found in marketplacehub_backup_staging")
+  fi
+  # The escrow in the last Google Drive copy, while it is switched on: a part the worker cannot read is left out of a copy that counts as
+  # successful. Judged only for a copy finished RAVENCIA_ESCROW_COPY_GRACE_MINUTES (150: a copy may run two hours) after the escrow was
+  # published, and only when the worker recorded which parts it sent (lastParts).
+  escrow_marker="$("${sudo_cmd[@]}" find "$backup_mountpoint/offsite-extra/escrow/.verified" -maxdepth 0 -printf '%T@' 2>/dev/null || true)"
+  escrow_marker="${escrow_marker%%.*}"
+  if "${sudo_cmd[@]}" test -e "$repository_root/deploy/secrets/secrets_escrow.enabled" && [[ -n "$postgres_id" && "$escrow_marker" =~ ^[0-9]+$ ]]; then
+    escrow_copy="$("${sudo_cmd[@]}" docker exec "$postgres_id" psql -X -U marketplacehub -d marketplacehub -AtF ' ' -c \
+      "select extract(epoch from (s.\"ValueJson\"::jsonb->>'lastSuccessAt')::timestamptz)::bigint,
+              exists (select 1 from jsonb_object_keys(s.\"ValueJson\"::jsonb->'lastParts') part where part like 'extra/escrow/%')
+       from iam.bootstrap_state b join iam.tenants t on t.\"Id\" = b.\"TenantId\"
+       join iam.tenant_settings s on s.\"TenantId\" = b.\"TenantId\" and s.\"Key\" = 'offsite-backup-state'
+       where b.\"Key\" = 'initial-owner' and t.\"Status\" = 'ACTIVE' and jsonb_typeof(s.\"ValueJson\"::jsonb->'lastParts') = 'object'" 2>/dev/null || true)"
+    if [[ "$escrow_copy" =~ ^([0-9]+)\ f$ ]] && (( BASH_REMATCH[1] - escrow_marker >= ${RAVENCIA_ESCROW_COPY_GRACE_MINUTES:-150} * 60 )); then
+      problems+=("the last Google Drive copy carries no secrets escrow (extra/escrow, ravencia-secrets-escrow)")
+    fi
   fi
   # The WAL archive published for the off-site copy (wal-archive.sh ship, 08:45 and 20:45 UTC): its .verified marker is
   # written last, so its write time is the last successful ship. Read with find (as the backup sets above are), not stat.

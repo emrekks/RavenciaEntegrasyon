@@ -60,6 +60,9 @@ says "Secrets escrow is older than the current secrets or age key. Refresh it: s
 says "sudo: a password is required (secrets-escrow.sh)" "Sunucu anahtarlarının yedeği denetlenemedi (sudo: a password is required)"
 says "something new" "Sunucu denetimi şu sorunu bildirdi: something new"
 
+says "the last Google Drive copy carries no secrets escrow (extra/escrow, ravencia-secrets-escrow)" \
+  "Google Drive'a giden son yedekte sunucu anahtarlarının yedeği yok; sunucu kaybolursa mağaza anahtarları o yedekle açılmaz"
+
 # The lines lib.sh writes, from the functions themselves: a changed wording there shows up here.
 sudo_cmd=()
 systemctl() { printf 'ravencia-backup.service loaded failed failed x\nravencia-wal-ship.service loaded failed failed x\n'; }
