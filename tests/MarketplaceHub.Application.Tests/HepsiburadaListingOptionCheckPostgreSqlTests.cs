@@ -12,7 +12,7 @@ namespace MarketplaceHub.Application.Tests;
 [Collection("postgres-integration")]
 public sealed class HepsiburadaListingOptionCheckPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
-    private sealed record Row(string Code, Dictionary<string, string> Options);
+    private sealed record Row(string Code, Dictionary<string, string> Options, string? Group = null);
 
     private static Row Listing(int index, string? colour, string? size)
     {
@@ -57,6 +57,33 @@ public sealed class HepsiburadaListingOptionCheckPostgreSqlTests(PostgreSqlTenan
         Assert.Equal((3, 1, 0), (wrongColour.Same, wrongColour.Another, wrongColour.Alone));
     }
 
+    // A listing that is tied to nothing counts for the model of its group: the variant it names is not free.
+    [PostgreSqlTheory]
+    [InlineData("G1", 0)]
+    [InlineData("G2", 1)]
+    public async Task AnUntiedListingOfTheGroupNamesItsVariantToo(string group, int alone)
+    {
+        var seed = await SeedAsync();
+        await using (var db = fixture.CreateContext())
+            await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == seed.ConnectionId && x.ExternalId == "HB2").ExecuteDeleteAsync();
+
+        var result = await VerifyAsync(seed, [Listing(0, "Bej", "S") with { Group = "G1" }, Listing(1, "Siyah", "M") with { Group = "G1" }, Listing(2, "Bej", "S") with { Group = group }]);
+
+        Assert.Equal((1, 1, alone), (result.Same, result.Another, result.Alone));
+    }
+
+    // A value that is no valid text leaves the verification as it was.
+    [PostgreSqlFact]
+    public async Task AValueThatIsNoText_LeavesTheVerificationDone()
+    {
+        var seed = await SeedAsync();
+
+        await ProcessAsync(seed, new CatalogPort([Listing(0, "Mavi\uFFFE", "S")]));
+
+        await using var db = fixture.CreateContext();
+        Assert.Equal(1, ListingVerificationState.Parse((await db.SyncCursors.SingleAsync(x => x.ConnectionId == seed.ConnectionId && x.ResourceType == ListingVerificationPolicy.StateCursorResource)).OpaqueCursor).CompletedRuns);
+    }
+
     // The colour named by the variant attribute's own id is the listing's; the general "Renk" beside it is not.
     [PostgreSqlFact]
     public async Task TheVariantAttributeOutranksTheGeneralName()
@@ -71,11 +98,12 @@ public sealed class HepsiburadaListingOptionCheckPostgreSqlTests(PostgreSqlTenan
     public void ALongRecordKeepsItsCountsAndTheCommonestPairs()
     {
         string[] pairs = [.. Enumerable.Range(0, 60).Select(index => $"{new string('Ş', 40)} > {new string('ı', 40)}, {new string('Ş', 40)} > {index:D40}: 1")];
-        var text = HepsiburadaListingOptionCheck.Fit(new(fixture.Now, 1, 1, 1, true, 1, 1, 1, 1, 1, 1, 77, 88, 1, 1, 1, pairs, pairs, pairs, [.. Enumerable.Range(0, 40).Select(_ => Guid.CreateVersion7())], null));
+        var text = HepsiburadaListingOptionCheck.Fit(new(fixture.Now, 1, 1, 1, true, 1, 1, 1, 1, 1, 1, 77, 88, 1, 1, 1, pairs, pairs, pairs, [.. Enumerable.Range(0, 30).Select(_ => Guid.CreateVersion7())], null));
 
         Assert.InRange(text.Length, 1_000, 4_000);
         Assert.Contains("\"another\":77,\"differs\":88", text, StringComparison.Ordinal);
         Assert.Contains(pairs[0], text, StringComparison.Ordinal);
+        Assert.Contains("\"variants\":[\"", text, StringComparison.Ordinal);
     }
 
     // Attributes named by their own ids count; a listing that names one of the two axes proves only that one; a link the owner cut and an
@@ -245,7 +273,7 @@ public sealed class HepsiburadaListingOptionCheckPostgreSqlTests(PostgreSqlTenan
             if (structure is null)
                 return Task.FromResult(AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Failure(new(AdapterErrorClass.RateLimit, "HEPSIBURADA_TEST", "Sınır", null, null, null)));
             var start = int.Parse(page.Cursor ?? "0", System.Globalization.CultureInfo.InvariantCulture);
-            return Answer([.. structure.Skip(start).Take(2).Select(row => OwnCreatedListingLinksTests.Product(false, OwnCreatedListingLinksTests.Variant(row.Code, row.Code) with { Options = row.Options }))],
+            return Answer([.. structure.Skip(start).Take(2).Select(row => OwnCreatedListingLinksTests.Product(false, OwnCreatedListingLinksTests.Variant(row.Code, row.Code) with { Options = row.Options, ModelCode = row.Group }))],
                 start + 2 < structure.Length ? (start + 2).ToString(System.Globalization.CultureInfo.InvariantCulture) : null, total ?? structure.Length);
         }
 

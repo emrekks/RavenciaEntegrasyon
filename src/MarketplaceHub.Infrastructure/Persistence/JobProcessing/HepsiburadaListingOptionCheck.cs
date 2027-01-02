@@ -23,7 +23,7 @@ internal static class HepsiburadaListingOptionCheck
     // The requests may wait for the store's share of Hepsiburada's limit; the job holds the store's product lane meanwhile.
     private static readonly TimeSpan Longest = TimeSpan.FromMinutes(3);
     private static readonly TimeSpan AskedAgainAfter = TimeSpan.FromHours(6);
-    private const int KeptVariants = 40;
+    private const int KeptVariants = 30;
     private const int KeptPairs = 60;
     private const int KeptNames = 15;
     private const string OwnIdEnding = "_variant_property";
@@ -33,8 +33,9 @@ internal static class HepsiburadaListingOptionCheck
     // attributes name a colour or a size, Both: those that name the two. Linked: live links of variants in use whose code was listed; each is one of:
     // Same: every one of the two axes the tied variant has is named and has its value. Partly: the axes named agree, one the variant has is not
     // named. Another: they do not agree, and exactly one other variant of its model does. Differs: none or several do. Silent: the listing names
-    // neither. Alone: those of Another whose variant no other listing of the store names, neither by its tie nor by its options: only these could
-    // ever be tied by colour and size against the seller's code (a colour the marketplace writes wrong names a variant listed already).
+    // neither. Alone: those of Another whose variant no other listing of the store names by its colour and size (an untied listing of the same Hepsiburada
+    // group counts), and no tie holds that its listing does not speak against: only these could ever be tied by colour and size against the
+    // seller's code (a colour the marketplace writes wrong names a variant listed already).
     // TwoNames: listings naming an axis twice with two values (the attribute's own id is believed, not the general name). Variants: the tied variants
     // of Another, the first ones. AnotherPairs, DiffersPairs: "panel > Hepsiburada" with how many, the axes that disagree only. Options: the
     // attribute names, colours and sizes first.
@@ -52,7 +53,9 @@ internal static class HepsiburadaListingOptionCheck
         {
             var cursor = await cursorOf(time);
             if (ReadAt(cursor.OpaqueCursor) is { } last && timeProvider.GetUtcNow() - last < AskedAgainAfter) return null;
-            return await RunAsync(db, products, context, tenantId, connectionId, cursor, timeProvider, time);
+            try { return await RunAsync(db, products, context, tenantId, connectionId, cursor, timeProvider, time); }
+            // A value that is no valid text cannot be normalised; it is the marketplace's, and no reason to stop the verification.
+            catch (ArgumentException) { return null; }
         }, db.GetService<ILoggerFactory>().CreateLogger(typeof(HepsiburadaListingOptionCheck)), cancellationToken, onCallersContext: true, Longest);
         // A row it could not save is not left for the job's own save.
         if (!done) db.ChangeTracker.Clear();
@@ -68,6 +71,7 @@ internal static class HepsiburadaListingOptionCheck
         CancellationToken cancellationToken)
     {
         var optionsByCode = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
+        var groupByCode = new Dictionary<string, string>(StringComparer.Ordinal);
         string? error = null;
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var (pages, received, twoNames) = (0, 0, 0);
@@ -85,7 +89,9 @@ internal static class HepsiburadaListingOptionCheck
                 foreach (var variant in item.Variants)
                 {
                     names.UnionWith(variant.Options.Keys);
-                    if (optionsByCode.TryAdd(Key(variant.ExternalVariantId), Axes(variant.Options)) && NamesAnAxisTwice(variant.Options)) twoNames++;
+                    if (!optionsByCode.TryAdd(Key(variant.ExternalVariantId), Axes(variant.Options))) continue;
+                    if (NamesAnAxisTwice(variant.Options)) twoNames++;
+                    if (!string.IsNullOrWhiteSpace(variant.ModelCode)) groupByCode[Key(variant.ExternalVariantId)] = variant.ModelCode.Trim();
                 }
             }
             var following = read.Value.HasMore ? read.Value.NextCursor : null;
@@ -111,22 +117,25 @@ internal static class HepsiburadaListingOptionCheck
                                                               && variant.Status != ProductStatus.Archived && card.Status != ProductStatus.Archived
                                                           select new { card.FamilyId, variant.Id, variant.OptionSignature }).ToListAsync(cancellationToken);
         var byModel = siblings.ToLookup(row => row.FamilyId);
-        var namedByCode = new Dictionary<string, Guid>(StringComparer.Ordinal);
-        foreach (var link in listed.Where(link => link.ModelId is { } model && byModel.Contains(model)))
-        {
-            var fits = byModel[link.ModelId].Where(row => CatalogImportService.SameColorAndSize(row.OptionSignature, optionsByCode[Key(link.ExternalId)])).Take(2).ToList();
-            if (fits.Count == 1) namedByCode.TryAdd(Key(link.ExternalId), fits[0].Id);
-        }
-        var another = apart.Where(link => namedByCode.ContainsKey(Key(link.ExternalId))).ToList();
-        // A tie that Hepsiburada's options confirm, or do not speak against, holds its variant; one of Another holds nothing.
+        Guid? Named(Guid model, string code) =>
+            byModel[model].Where(row => CatalogImportService.SameColorAndSize(row.OptionSignature, optionsByCode[code])).Take(2).ToList() is [var only] ? only.Id : null;
+
+        var named = listed.Where(link => link.ModelId is { } model && byModel.Contains(model)).Select(link => (Link: link, Variant: Named(link.ModelId!.Value, Key(link.ExternalId))))
+            .Where(row => row.Variant is not null).ToDictionary(row => row.Link, row => row.Variant!.Value);
+        var another = apart.Where(named.ContainsKey).ToList();
+        // A listing tied to nothing belongs to the model that the tied listings of its group agree on.
+        var modelOfGroup = listed.Where(link => link.ModelId is not null && groupByCode.ContainsKey(Key(link.ExternalId))).GroupBy(link => groupByCode[Key(link.ExternalId)], link => link.ModelId!.Value)
+            .Where(group => group.Distinct().Count() == 1).ToDictionary(group => group.Key, group => group.First());
+        var untied = groupByCode.Where(row => modelOfGroup.ContainsKey(row.Value)).ExceptBy(tied.Select(link => Key(link.ExternalId)), row => row.Key).Select(row => Named(modelOfGroup[row.Value], row.Key));
+        var claims = named.Values.Concat(untied.OfType<Guid>()).CountBy(id => id).ToDictionary();
         var held = tied.Except(another).Select(link => link.VariantId).ToHashSet();
-        var named = namedByCode.Values.CountBy(id => id).ToDictionary();
-        var alone = another.Count(link => namedByCode[Key(link.ExternalId)] is var target && named[target] == 1 && !held.Contains(target));
+        var alone = another.Count(link => claims[named[link]] == 1 && !held.Contains(named[link]));
 
         var result = new Result(timeProvider.GetUtcNow(), pages, received, total, error is null && total is { } all && received >= all, optionsByCode.Count,
             optionsByCode.Values.Count(options => options.Count > 0), optionsByCode.Values.Count(options => options.Count > 1), listed.Count,
             listed.Count - silent - apart.Count - partly, partly, another.Count, apart.Count - another.Count, silent, alone, twoNames,
-            Pairs(another), Pairs(apart.Except(another)), [.. names.OrderByDescending(name => Axis(name) is not null).ThenBy(name => name, StringComparer.Ordinal).Take(KeptNames)], [.. another.Take(KeptVariants).Select(link => link.VariantId)], error);
+            Pairs(another), Pairs(apart.Except(another)),
+            [.. names.OrderByDescending(name => Axis(name) is not null).ThenBy(name => name, StringComparer.Ordinal).Take(KeptNames)], [.. another.Take(KeptVariants).Select(link => link.VariantId)], error);
         SyncCursorWrites.SetCursor(cursor, Fit(result));
         cursor.BumpVersion();
         await db.SaveChangesAsync(cancellationToken);
@@ -152,7 +161,7 @@ internal static class HepsiburadaListingOptionCheck
     {
         var text = JsonSerializer.Serialize(result, Json);
         for (var kept = KeptPairs; text.Length > 4_000 && kept > 0; kept /= 2)
-            text = JsonSerializer.Serialize(result with { Options = [], Variants = [], AnotherPairs = [.. result.AnotherPairs.Take(kept)], DiffersPairs = [.. result.DiffersPairs.Take(kept)] }, Json);
+            text = JsonSerializer.Serialize(result with { Options = [], AnotherPairs = [.. result.AnotherPairs.Take(kept)], DiffersPairs = [.. result.DiffersPairs.Take(kept)] }, Json);
         return text;
     }
 
