@@ -70,7 +70,53 @@ public sealed class FullStockReconcilePolicyTests
 
     private static readonly string[] FullStockReconcileRunsPlatforms = ["TRENDYOL", "HEPSIBURADA", "N11", "PAZARAMA", "PTTAVM", "SHOPIFY"];
 
-    // The nightly price guard trips on more changes than the limit or one change above the share.
+    // Owner, 2 Jan 2027: only an absurd price waits, each judged alone: below half or above twice what the marketplace asks, or no price.
+    [Theory]
+    [InlineData(1000, 1030, false)]
+    [InlineData(1000, 700, false)]
+    [InlineData(1000, 500, false)]
+    [InlineData(1000, 499, true)]
+    [InlineData(1000, 2000, false)]
+    [InlineData(1000, 2001, true)]
+    [InlineData(1000, 0, true)]
+    [InlineData(0, 1000, true)]
+    public void AbsurdPrice_IsBelowHalfOrAboveTwice_OrNoPrice(int before, int price, bool absurd) => Assert.Equal(absurd, FullStockReconcilePolicy.AbsurdPrice(before, price));
+
+    // Compared with what the run read; the last confirmed price stands in, and a first-ever price without either goes.
+    [Fact]
+    public void PriceBefore_IsTheReadPrice_ElseTheConfirmedOne()
+    {
+        Assert.Equal(900m, FullStockReconcilePolicy.PriceBefore(900m, 500m));
+        Assert.Equal(500m, FullStockReconcilePolicy.PriceBefore(null, 500m));
+        Assert.Equal(500m, FullStockReconcilePolicy.PriceBefore(0m, 500m));
+        Assert.Null(FullStockReconcilePolicy.PriceBefore(null, null));
+        Assert.False(FullStockReconcilePolicy.AbsurdPrice(null, 500m));
+        Assert.True(FullStockReconcilePolicy.AbsurdPrice(null, 0m));
+    }
+
+    [Fact]
+    public void PriceGuardMessage_NamesTheProductsWithBothPrices()
+    {
+        var items = new[] { new FarPriceItem("Kazak", "KZK-1", 1500m, 150m, false), new FarPriceItem("", "KZK-2", 300m, 900m, true) };
+        Assert.Equal("Örnek Mağaza mağazasında 3 seçeneğin panel fiyatı pazaryerindekinin yarısından az ya da iki katından çok. Bu fiyatlar gönderilmedi; stoklar ve öteki fiyatlar gitti. "
+            + "Kazak (KZK-1): pazaryerinde 1.500,00 TL, panelde 150,00 TL; KZK-2: liste fiyatı pazaryerinde 300,00 TL, panelde 900,00 TL; ve 1 seçenek daha. "
+            + "Fiyat yanlışsa panelde düzeltin; doğruysa ürünü Platformlarda Güncelle ile gönderin.", FullStockReconcilePolicy.PriceGuardMessage("Örnek Mağaza", 3, items, ptt: false));
+        Assert.Contains("Bu ürünler gönderilmedi, ötekiler gitti.", FullStockReconcilePolicy.PriceGuardMessage("PttAVM", 2, items, ptt: true), StringComparison.Ordinal);
+        // The longest one fits the bell's message (2,000 characters).
+        var longest = Enumerable.Repeat(new FarPriceItem(new string('a', 81), new string('b', 120), 123456.78m, 1234567.89m, true), 5).ToArray();
+        Assert.True(FullStockReconcilePolicy.PriceGuardMessage(new string('m', 160), 3000, longest, ptt: false).Length <= 2000);
+    }
+
+    [Fact]
+    public void RunOfBatch_ReadsTheRunFromTheBatchKey()
+    {
+        var run = Guid.CreateVersion7();
+        Assert.Equal(run, FullStockReconcilePolicy.RunOfBatch(FullStockReconcilePolicy.BatchDedupKey(run, 500)));
+        Assert.Null(FullStockReconcilePolicy.RunOfBatch("price-inventory:x"));
+        Assert.Null(FullStockReconcilePolicy.RunOfBatch(FullStockReconcilePolicy.DedupPrefix));
+    }
+
+    // The product file's guard: more changes than the limit or one change above the share.
     [Fact]
     public void PriceGuard()
     {

@@ -102,7 +102,8 @@ internal static class StockProjectionOutbox
     }
 
     // The correlation id of a variant's dispatch, which the send it makes carries on.
-    internal static string CorrelationId(Guid variantId) => $"stock:{variantId:N}";
+    internal const string CorrelationPrefix = "stock:";
+    internal static string CorrelationId(Guid variantId) => $"{CorrelationPrefix}{variantId:N}";
 
     private static async Task AddDispatchesAsync(AppDbContext db, Guid tenantId, IReadOnlyList<StockProjectionTarget> targets, DateTimeOffset now, CancellationToken cancellationToken)
     {

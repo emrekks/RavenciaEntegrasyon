@@ -359,6 +359,19 @@ public sealed class HourlyReconcilePolicyTests
         Assert.False(HourlyReconcilePolicy.ListingsDropped(0, 0));
     }
 
+    // Owner, 2 Jan 2027: a price already queued is neither sent again nor a difference; a stock difference is decided as before.
+    [Fact]
+    public void APriceAlreadyQueued_IsOnItsWay_AStockDifferenceIsNotHeldByIt()
+    {
+        var queued = new HourlyFacts(false, 0, OrderSyncFresh: true, OrderActivity: false, SeenBefore: false, PriceQueued: true);
+        var price = new NightlyDiffChoice(Guid.NewGuid(), NightlyReadKinds.Different, $",{MarketplaceComparisonFields.SalePrice},", null);
+        var both = new NightlyDiffChoice(Guid.NewGuid(), NightlyReadKinds.Different, $",{MarketplaceComparisonFields.Stock},{MarketplaceComparisonFields.SalePrice},", null);
+        Assert.Equal(HourlyDecisions.InFlight, HourlyReconcilePolicy.Decide(price, 3, 3, queued));
+        Assert.Equal(HourlyDecisions.Send, HourlyReconcilePolicy.Decide(price, 3, 3, queued with { PriceQueued = false }));
+        Assert.Equal(HourlyDecisions.Send, HourlyReconcilePolicy.Decide(both, 3, 5, queued));
+        Assert.Equal(HourlyDecisions.WaitConfirmation, HourlyReconcilePolicy.Decide(both, 3, 1, queued));
+    }
+
     [Fact]
     public void K7_DifferencesAboveTheCap_Trip_AndAwaitApproval()
     {

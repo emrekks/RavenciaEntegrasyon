@@ -102,7 +102,10 @@ internal static class FullStockReconcileHourly
         var diffIds = different.Select(choice => choice.VariantId).ToArray();
 
         // K7, before anything is judged by this read: far fewer listings than the last read that tripped no breaker (a low read
-        // is never its own baseline), or more differences than the cap (nothing is sent; the next cycle measures again).
+        // is never its own baseline), or more stock differences than the cap (nothing is sent; the next cycle measures again). A price
+        // difference counts for no cap (owner, 2 Jan 2027: a bulk price change is sent however many it touches): each price is judged
+        // alone by ReconcilePriceGuard.
+        var stockDifferences = different.Count(choice => choice.StockDiff);
         string? breaker = null;
         string? breakerNote = null;
         var lastListings = await db.FullStockReconcileRuns.AsNoTracking()
@@ -113,11 +116,11 @@ internal static class FullStockReconcileHourly
             breaker = HourlyBreakers.ListingsDrop;
             breakerNote = $"Okunan ilan {TurkishNumber.Count(comparison.ListingsRead)}, son güvenilir okumada {(lastListings is { } last ? TurkishNumber.Count(last) : "")}.";
         }
-        else if (HourlyReconcilePolicy.OverCap(different.Count, candidates.Count, MaxDiffOffers(configuration), MaxDiffShare(configuration), MinDiffCap(configuration)))
+        else if (HourlyReconcilePolicy.OverCap(stockDifferences, candidates.Count, MaxDiffOffers(configuration), MaxDiffShare(configuration), MinDiffCap(configuration)))
         {
             breaker = HourlyBreakers.DiffCap;
             var cap = HourlyReconcilePolicy.DiffCap(candidates.Count, MaxDiffOffers(configuration), MaxDiffShare(configuration), MinDiffCap(configuration));
-            breakerNote = $"{TurkishNumber.Count(different.Count)} teklifte fark bulundu; tavan {TurkishNumber.Count(cap)}. Sonraki tur yeniden ölçer.";
+            breakerNote = $"{TurkishNumber.Count(stockDifferences)} teklifte stok farkı bulundu; tavan {TurkishNumber.Count(cap)}. Sonraki tur yeniden ölçer.";
         }
         // K9: only a read that tripped no breaker is the proof of what the previous cycle sent; otherwise the proof waits for
         // the next one.
@@ -159,7 +162,7 @@ internal static class FullStockReconcileHourly
         // What DIFF sends (and SHADOW would send): the normal plan of the variants decided "send", with every composer exclusion.
         var plan = breaker is not null || sendIds.Count == 0 ? EmptyPlan : await FullStockReconcileRuns.PlanAsync(db, tenantId, connection, cancellationToken, sendIds, fulfilledPrice: IsHepsiburada(connection));
         var sends = !shadow && breaker is null && plan.Units.Count > 0;
-        var (held, heldReason) = sends ? await FullStockReconcileRuns.ScheduledHoldsAsync(db, tenantId, connection, plan, configuration, now, cancellationToken) : ([], null);
+        var (held, heldReason) = sends ? await ReconcilePriceGuard.HoldPlanAsync(db, connection, plan, ReconcilePriceGuard.SeenOf(rows), now, cancellationToken) : ([], null);
         var planned = plan.Lines.Select(line => line.VariantId).ToHashSet();
 
         if (breaker != HourlyBreakers.ListingsDrop)
@@ -169,7 +172,7 @@ internal static class FullStockReconcileHourly
         run.SameCount = selection.Count(NightlyReadKinds.Same);
         // K7's cap counted the round's differences once, here; the parked raises' later judgement does not count them again.
         run.DiffCount = different.Count;
-        run.DiffStockCount = different.Count(choice => choice.StockDiff);
+        run.DiffStockCount = stockDifferences;
         run.DiffPriceCount = different.Count(choice => choice.PriceDiff);
         run.UnreadableNotSendableCount = selection.Count(NightlyReadKinds.UnreadableNotSendable);
         run.WouldSendCount = breaker is null ? plan.Lines.Count : sendIds.Count;
@@ -246,7 +249,8 @@ internal static class FullStockReconcileHourly
     private sealed record HourlyInput(Guid VariantId, decimal? PanelStock, decimal? MarketStock, decimal? PanelSale, decimal? PanelList);
 
     // K2-K5's facts of the given variants as of now: K3 from the send log and the offer, K5 and K2's "seen before" from the
-    // connection's earlier trusted reads, K2's order activity from the margin before the read on, and the order sync given.
+    // connection's earlier trusted reads, K2's order activity from the margin before the read on, the order sync given,
+    // and whether a price of the variant is queued already (QueuedPrices).
     private static async Task<Dictionary<Guid, HourlyFacts>> FactsAsync(AppDbContext db, FullStockReconcileRun run, IReadOnlyList<HourlyInput> inputs, DateTimeOffset readStart, bool fresh, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (inputs.Count == 0) return [];
@@ -289,6 +293,8 @@ internal static class FullStockReconcileHourly
         // K2: order activity of the variants from the margin before the read on.
         var activity = await ActivityAsync(db, tenantId, connectionId, ids, readStart - MarketplaceComparisonPolicy.OrderActivityMargin, cancellationToken);
 
+        var queued = await QueuedPrices.AmongAsync(db, tenantId, connectionId, ids, cancellationToken);
+
         var facts = new Dictionary<Guid, HourlyFacts>();
         foreach (var input in inputs)
         {
@@ -297,7 +303,8 @@ internal static class FullStockReconcileHourly
             facts[input.VariantId] = new HourlyFacts(
                 HourlyReconcilePolicy.InFlight(log?.CreatedAt, log?.Result, lastSent.GetValueOrDefault(input.VariantId), windowStart),
                 HourlyReconcilePolicy.NotReflectedStreak(past, input.PanelStock, input.PanelSale, input.PanelList),
-                fresh, activity.Contains(input.VariantId), HourlyReconcilePolicy.SeenBefore(past.FirstOrDefault(), input.PanelStock, input.MarketStock));
+                fresh, activity.Contains(input.VariantId), HourlyReconcilePolicy.SeenBefore(past.FirstOrDefault(), input.PanelStock, input.MarketStock),
+                queued.Contains(input.VariantId));
         }
         return facts;
     }
@@ -375,7 +382,7 @@ internal static class FullStockReconcileHourly
         run.UpdatedAt = now; run.BumpVersion();
         if (!shadow && plan.Units.Count > 0)
         {
-            var (held, heldReason) = await FullStockReconcileRuns.ScheduledHoldsAsync(db, run.TenantId, connection, plan, configuration, now, cancellationToken);
+            var (held, heldReason) = await ReconcilePriceGuard.HoldPlanAsync(db, connection, plan, ReconcilePriceGuard.SeenOf(released), now, cancellationToken);
             FullStockReconcileNightly.AppendPlan(run, plan, held, heldReason);
             await FullStockReconcileRuns.QueueRoundAsync(db, run, correlationId, now, now, roundJobId, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);

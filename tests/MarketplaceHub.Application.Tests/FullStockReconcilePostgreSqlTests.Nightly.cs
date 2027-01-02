@@ -572,7 +572,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
     public async Task Diff_SendMissing_KeepsTheHeldPrices()
     {
         var seed = await SeedAsync();
-        await ConfirmPricesAsync(seed, seed.Run.Connection.Id, new() { ["A-S"] = 500m, ["A-M"] = 300m, ["B-S"] = 500m });
+        await ConfirmPricesAsync(seed, seed.Run.Connection.Id, new() { ["A-S"] = 500m, ["A-M"] = 200m, ["B-S"] = 500m });
         var script = new Scripted { RefuseAll = true };
         var port = script.Port("TRENDYOL");
         var runId = await StartModeAsync(seed, FullStockReconcileModes.Diff);

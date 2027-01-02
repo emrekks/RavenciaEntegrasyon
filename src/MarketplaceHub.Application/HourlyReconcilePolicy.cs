@@ -93,8 +93,9 @@ public enum HourlyStockDirection { None, MarketAbove, MarketBelow, Unknown }
 // InFlight: K3. NotReflectedStreak: K5 (HourlyReconcilePolicy.NotReflectedStreak). OrderSyncFresh: an order read of the
 // connection started after this read ended and finished (or healthy notifications cover it). OrderActivity: an order,
 // cancellation or return of the variant on this connection from OrderActivityMargin before the read on. SeenBefore: the
-// previous successful cycle saw the same stock difference (the same panel and marketplace stock).
-public sealed record HourlyFacts(bool InFlight, int NotReflectedStreak, bool OrderSyncFresh, bool OrderActivity, bool SeenBefore);
+// previous successful cycle saw the same stock difference (the same panel and marketplace stock). PriceQueued: a price of the variant
+// is already in the queue for this connection.
+public sealed record HourlyFacts(bool InFlight, int NotReflectedStreak, bool OrderSyncFresh, bool OrderActivity, bool SeenBefore, bool PriceQueued = false);
 
 // One line of the variant in an earlier run whose read was trusted (newest first), or null: that run read the variant
 // without a difference (no line).
@@ -231,7 +232,8 @@ public static class HourlyReconcilePolicy
         left is null && right is null || left is { } l && right is { } r && NightlyVerifyPolicy.Equal(field, l, r);
 
     // The decision for one variant of a complete, trusted read (K2, K3, K5, K6), in this order: what no cycle sends stays
-    // out; an unknown is never sent hourly; a send on its way is not a difference; a value three proofs did not reflect or refused is
+    // out; an unknown is never sent hourly; a send on its way is not a difference, and neither is a price alone that
+    // is already queued; a value three proofs did not reflect or refused is
     // not sent again; a stock the marketplace shows above the panel's goes now; one below goes only when the order sync is
     // fresh, the variant had no order activity and the previous cycle saw the same difference; a price difference goes.
     // When unsure it waits: a line with a stock below the panel's never goes for its price alone.
@@ -242,7 +244,7 @@ public static class HourlyReconcilePolicy
         if (choice.Kind == NightlyReadKinds.Missing) return listTrusted ? HourlyDecisions.NotListed : HourlyDecisions.UnreadableHeld;
         if (choice.Kind is NightlyReadKinds.UnreadableSent or NightlyReadKinds.NoRow) return HourlyDecisions.UnreadableHeld;
         if (choice.Kind != NightlyReadKinds.Different) return HourlyDecisions.NotSent;
-        if (facts.InFlight) return HourlyDecisions.InFlight;
+        if (facts.InFlight || facts.PriceQueued && !choice.StockDiff) return HourlyDecisions.InFlight;
         if (facts.NotReflectedStreak >= DampAfter) return HourlyDecisions.Damped;
         if (!choice.StockDiff) return HourlyDecisions.Send;
         return Direction(panelStock, marketStock) switch
@@ -257,7 +259,7 @@ public static class HourlyReconcilePolicy
     public static bool ListingsDropped(int listingsRead, int? lastListingsRead) =>
         lastListingsRead is > 0 && listingsRead < lastListingsRead.Value * ListingsKeptShare;
 
-    // K7, differences: above the cap, the smaller of maxOffers and maxShare of the connection's offers, never below minCap.
+    // K7, stock differences (a price difference counts for none, owner 2 Jan 2027): above the cap, the smaller of maxOffers and maxShare of the connection's offers, never below minCap.
     public static int DiffCap(int offers, int maxOffers, double maxShare, int minCap) =>
         Math.Max(minCap, Math.Min(maxOffers, (int)Math.Floor(Math.Max(0, offers) * maxShare)));
 

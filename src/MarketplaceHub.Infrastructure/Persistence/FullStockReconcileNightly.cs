@@ -220,7 +220,7 @@ internal static class FullStockReconcileNightly
         run.FallbackReason = reason.Length > 500 ? reason[..500] : reason;
         var plan = await FullStockReconcileRuns.PlanAsync(db, run.TenantId, connection, cancellationToken);
         await FullStockReconcileRuns.RecordDraftHeldAsync(db, run.TenantId, connection.Id, plan, now, cancellationToken);
-        var (held, heldReason) = FullStockReconcileRuns.NightlyPriceRules(run) ? await FullStockReconcileRuns.ScheduledHoldsAsync(db, run.TenantId, connection, plan, configuration, now, cancellationToken) : NoHolds;
+        var (held, heldReason) = FullStockReconcileRuns.NightlyPriceRules(run) ? await ReconcilePriceGuard.HoldPlanAsync(db, connection, plan, null, now, cancellationToken) : NoHolds;
         SetPlan(run, plan, held, heldReason);
         SetPhase(run, FullStockReconcilePhases.Send, now);
         await db.SaveChangesAsync(cancellationToken);
@@ -315,7 +315,7 @@ internal static class FullStockReconcileNightly
         // PTT AVM always sends whole products with their price (FullStockReconcileModes.Allowed): a DIFF run there sends the full plan.
         var sending = run.Mode == FullStockReconcileModes.Shadow || FullStockReconcileRuns.IsPttAvm(connection.PlatformCode) ? full : diff;
         await FullStockReconcileRuns.RecordDraftHeldAsync(db, tenantId, connection.Id, sending, now, cancellationToken);
-        var (held, heldReason) = FullStockReconcileRuns.NightlyPriceRules(run) ? await FullStockReconcileRuns.ScheduledHoldsAsync(db, tenantId, connection, sending, configuration, now, cancellationToken) : NoHolds;
+        var (held, heldReason) = FullStockReconcileRuns.NightlyPriceRules(run) ? await ReconcilePriceGuard.HoldPlanAsync(db, connection, sending, ReconcilePriceGuard.SeenOf(rows), now, cancellationToken) : NoHolds;
         SetPlan(run, sending, held, heldReason);
         await WriteLinesAsync(db, run, selection, rows, diff, sending, notListed, now, cancellationToken);
         run.ListingsRead = comparison.ListingsRead;
