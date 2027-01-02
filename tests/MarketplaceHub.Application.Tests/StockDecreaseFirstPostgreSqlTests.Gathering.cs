@@ -10,15 +10,22 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// Pazarama's waiting price edits and increases go in one request (PriceSendGathering, off by default): fewer requests, the same lines
-// with the same values as one send each.
+// A store's waiting price edits and increases go in one request (PriceSendGathering, off by default): fewer requests, the same lines
+// with the same values as one send each. The other marketplaces' own cases are in StockDecreaseFirstPostgreSqlTests.GatheringPlatforms.cs.
 public sealed partial class StockDecreaseFirstPostgreSqlTests
 {
     [PostgreSqlTheory]
     [InlineData("PAZARAMA", false, 3)]
     [InlineData("PAZARAMA", true, 1)]
-    [InlineData("TRENDYOL", true, 3)]
-    public async Task WaitingPriceEdits_GoInOneRequest_OnlyOnPazaramaAndOnlyWhenSwitchedOn(string platform, bool gather, int sends)
+    [InlineData("TRENDYOL", false, 3)]
+    [InlineData("TRENDYOL", true, 1)]
+    [InlineData("HEPSIBURADA", false, 3)]
+    [InlineData("HEPSIBURADA", true, 1)]
+    [InlineData("N11", false, 3)]
+    [InlineData("N11", true, 1)]
+    [InlineData("SHOPIFY", false, 3)]
+    [InlineData("SHOPIFY", true, 1)]
+    public async Task WaitingPriceEdits_GoInOneRequest_OnlyWhenSwitchedOn(string platform, bool gather, int sends)
     {
         var store = await SeedStoreAsync(platform);
         var offers = await EditPricesOfThreeAsync(store);
@@ -36,14 +43,19 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
     }
 
     // What a gathered send carries is what the single sends would: first prices, an offer with its own price (Özel Fiyat) and one at the panel price.
-    [PostgreSqlFact]
-    public async Task AGatheredLine_IsTheLineItsOwnSendWouldCarry()
+    [PostgreSqlTheory]
+    [InlineData("PAZARAMA")]
+    [InlineData("TRENDYOL")]
+    [InlineData("HEPSIBURADA")]
+    [InlineData("N11")]
+    [InlineData("SHOPIFY")]
+    public async Task AGatheredLine_IsTheLineItsOwnSendWouldCarry(string platform)
     {
-        var single = await SeedStoreAsync("PAZARAMA");
+        var single = await SeedStoreAsync(platform);
         await EditPricesOfThreeAsync(single);
         await PanelPriceAsync(single);
         await RunDispatchesAsync(single, gather: false);
-        var gathered = await SeedStoreAsync("PAZARAMA");
+        var gathered = await SeedStoreAsync(platform);
         await EditPricesOfThreeAsync(gathered);
         await PanelPriceAsync(gathered);
         await RunDispatchesAsync(gathered, gather: true);
@@ -62,7 +74,7 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
         }
 
         async Task<List<object>> LinesAsync(Store store) => [.. (await SendsAsync(store)).SelectMany(send => Payload(send.PayloadJson).Lines).OrderBy(line => line.Barcode)
-            .Select(line => (object)(line.Barcode, line.Quantity, line.SalePrice, line.ListPrice, line.PriceOmitted, line.QuantityOmitted, line.PriceHeld, line.StockHeld))];
+            .Select(line => (object)(line.Barcode, line.MerchantSku, line.HepsiburadaSku, line.ExternalVariantId, line.Quantity, line.SalePrice, line.ListPrice, line.PriceOmitted, line.QuantityOmitted, line.PriceHeld, line.StockHeld, line.PriceNote))];
     }
 
     // A sale is never gathered, and a price edit of the sold variant stays out while the sale waits or its send is on its way.
@@ -515,6 +527,7 @@ public sealed partial class StockDecreaseFirstPostgreSqlTests
         new(db, null!, null!, port, port, null!, null!, null!, null!, null!, null!, new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["FeatureFlags:ExternalWrites"] = "true",
-            [PriceSendGathering.Setting] = gather ? "true" : null
+            [PriceSendGathering.PazaramaSetting] = gather ? "true" : null,
+            [PriceSendGathering.PlatformsSetting] = gather ? "TRENDYOL, hepsiburada,N11,SHOPIFY" : null
         }).Build(), TimeProvider.System);
 }

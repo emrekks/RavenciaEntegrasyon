@@ -14,7 +14,7 @@ internal sealed class StandardPriceInventoryBuild(PriceInventoryComposer compose
 {
     // What a Trendyol, Hepsiburada or Shopify build is asked for.
     internal sealed record StandardScope(string PlatformCode, string ExternalStoreId, Guid TenantId, Guid ConnectionId, Guid? VariantId, Guid[]? ProductScope,
-        bool VariantScoped, bool Automatic, List<InvalidPriceInventoryOffer> Invalid, bool HoldPrice, bool HoldStock, Guid[]? Resend);
+        bool VariantScoped, bool Automatic, List<InvalidPriceInventoryOffer> Invalid, bool HoldPrice, bool HoldStock, Guid[]? Resend, Guid[]? OnlyVariants = null);
 
     // The rows a Trendyol, Hepsiburada or Shopify build judges, and the stock codes of those without a MAIN stock row.
     private sealed record StandardRows(List<GenericPriceInventoryRow> Rows, List<string> MissingInventory);
@@ -71,7 +71,7 @@ internal sealed class StandardPriceInventoryBuild(PriceInventoryComposer compose
     // imported ones without listing rows. Stop: nothing to send (every code skipped by its health, no live offer, no stock row).
     private async Task<StageOutcome<ServiceResult<PriceInventoryDraft>, StandardRows>> ReadStandardRowsAsync(StandardScope scope, bool isHepsiburada, bool isShopify, CancellationToken cancellationToken)
     {
-        var (tenantId, connectionId, variantId, productScope, variantScoped, resend) = (scope.TenantId, scope.ConnectionId, scope.VariantId, scope.ProductScope, scope.VariantScoped, scope.Resend);
+        var (tenantId, connectionId, variantId, productScope, variantScoped, only) = (scope.TenantId, scope.ConnectionId, scope.VariantId, scope.ProductScope, scope.VariantScoped, scope.Resend ?? scope.OnlyVariants);
         var published = await (from offer in db.ChannelOffers.AsNoTracking()
                                join variant in db.ProductVariants.AsNoTracking() on new { offer.TenantId, offer.VariantId } equals new { variant.TenantId, VariantId = variant.Id }
                                join listingState in db.MarketplaceListingStates.AsNoTracking() on new { offer.TenantId, offer.ConnectionId, offer.VariantId } equals new { listingState.TenantId, listingState.ConnectionId, listingState.VariantId }
@@ -90,7 +90,7 @@ internal sealed class StandardPriceInventoryBuild(PriceInventoryComposer compose
                                where offer.TenantId == tenantId && offer.ConnectionId == connectionId && offer.Status == "ACTIVE" && listingState.ActualStatus == "LIVE" && listingVariant.ExternalBarcode != null
                                     && (variantId == null || offer.VariantId == variantId)
                                     && (productScope == null || productScope.Contains(variant.ProductId))
-                                    && (resend == null || resend.Contains(offer.VariantId))
+                                    && (only == null || only.Contains(offer.VariantId))
                                orderby variant.Id
                                select new { Offer = offer, Variant = variant, Inventory = inventory, ListingBarcode = listingVariant.ExternalBarcode!, ListingSku = listingVariant.ExternalSku, Link = remoteLink }).ToListAsync(cancellationToken);
         // A published variant goes by the codes the marketplace holds when its import read them (the seller may have
@@ -135,7 +135,7 @@ internal sealed class StandardPriceInventoryBuild(PriceInventoryComposer compose
                                    && (isHepsiburada ? link.ExternalSku != null : isShopify || link.ExternalBarcode != null)
                                    && (variantId == null || offer.VariantId == variantId)
                                    && (productScope == null || productScope.Contains(variant.ProductId))
-                                   && (resend == null || resend.Contains(offer.VariantId))
+                                   && (only == null || only.Contains(offer.VariantId))
                               orderby variant.Id
                               select new { Offer = offer, Variant = variant, Inventory = inventory, Link = link }).ToListAsync(cancellationToken);
         foreach (var row in imported.Where(row => !publishedVariantIds.Contains(row.Variant.Id) && !listedVariantIds.Contains(row.Variant.Id)))

@@ -437,7 +437,15 @@ internal sealed partial class PriceStockService(
             : null;
     }
 
-    // Pazarama's price edits and increases waiting together go in one request (off by default, PriceSendGathering.Setting).
+    // A gathered send refused whole: no line is refused or marked sent, each goes by itself (PriceSendGathering.RefusedOverItsLines).
+    private async Task<JobExecutionResult> LeaveGatheredToOwnSendsAsync(Guid tenantId, Guid connectionId, Guid jobId, PriceInventoryJobPayload payload, CancellationToken cancellationToken)
+    {
+        await Gathering(tenantId, cancellationToken).LeaveToOwnSendsAsync(tenantId, connectionId, jobId, payload.GatheredVariantIds!, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+        return PriceSendGathering.LeftWholeResult(payload.Lines.Count);
+    }
+
+    // A store's price edits and increases waiting together go in one request (off by default, PriceSendGathering.Enabled).
     private PriceSendGathering Gathering(Guid tenantId, CancellationToken cancellationToken) => new(db, configuration, timeProvider, writeSwitches, () => Composer(ShadowObservations),
         payload => RebuildAsync(Composer(ShadowRebuild), tenantId, payload.ConnectionId, payload, null, cancellationToken));
 

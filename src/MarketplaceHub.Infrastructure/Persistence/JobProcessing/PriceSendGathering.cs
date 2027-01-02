@@ -8,9 +8,9 @@ using Microsoft.Extensions.Configuration;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// Pazarama takes one price and stock request every 12.5 s and up to 3,000 lines in each, while every edited variant made a request of
-// its own. With MarketplaceSync:StockPush:GatherPazaramaPriceSends on (off by default) the price edit or stock increase whose turn it is
-// takes the ones of the same kind waiting behind it into its request. Only the number of requests changes: which lines go and with which
+// Every edited variant made a request of its own, while the marketplaces take hundreds of lines in one: a bulk price change of 1,620
+// variants opened about 9,000 sends and filled the queue for an hour (2 Jan 2027). For a marketplace whose gathering is on (Enabled; off
+// by default) the price edit or stock increase whose turn it is takes the ones of the same kind waiting behind it into its request. Only the number of requests changes: which lines go and with which
 // values is the build's answer, as for a single send. A sale and any other stock decrease are never gathered; they keep their own place.
 internal sealed class PriceSendGathering(
     AppDbContext db,
@@ -20,12 +20,18 @@ internal sealed class PriceSendGathering(
     Func<PriceInventoryComposer> composer,
     Func<PriceInventoryJobPayload, Task<ServiceResult<PriceInventoryDraft>>> rebuild)
 {
-    public const string Setting = "MarketplaceSync:StockPush:GatherPazaramaPriceSends";
+    // Pazarama's own switch, the first one; the marketplaces gathering otherwise: platform codes with commas between.
+    public const string PazaramaSetting = "MarketplaceSync:StockPush:GatherPazaramaPriceSends";
+    public const string PlatformsSetting = "MarketplaceSync:StockPush:GatherPriceSendsOf";
     public const string GatheredCode = "PRICE_SEND_GATHERED";
     public const string GatheredSummary = "Toplu gönderime katıldı; fiyatı ve stoğu aynı mağazanın bekleyen değişiklikleriyle tek istekte gidiyor.";
     public const string LeftToOwnSendCode = "PRICE_SEND_LEFT_TO_OWN_SEND";
     internal const int MaximumJobs = 500;
-    private const string LeftToOwnSendNote = "Toplu istekte gitmedi; fiyatı ve stoğu kendi gönderimiyle yeniden gidecek.";
+    internal const string LeftToOwnSendNote = "Toplu istekte gitmedi; fiyatı ve stoğu kendi gönderimiyle yeniden gidecek.";
+
+    public static bool Enabled(IConfiguration configuration, string platformCode) =>
+        string.Equals(platformCode, PlatformCodes.Pazarama, StringComparison.OrdinalIgnoreCase) && string.Equals(configuration[PazaramaSetting]?.Trim(), "true", StringComparison.OrdinalIgnoreCase)
+        || (configuration[PlatformsSetting] ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Contains(platformCode, StringComparer.OrdinalIgnoreCase);
 
     // The dispatch whose turn it is.
     public sealed record Turn(Guid TenantId, Guid ConnectionId, Guid VariantId, Guid? JobId, string? SourceEventId, string Trigger, string CorrelationId, StockDispatchOrigin? Origin);
@@ -38,21 +44,21 @@ internal sealed class PriceSendGathering(
     public async Task<JobExecutionResult?> DispatchAsync(Turn turn, CancellationToken cancellationToken)
     {
         var (tenantId, connectionId) = (turn.TenantId, turn.ConnectionId);
-        if (turn.JobId is not { } jobId || turn.Origin is not { Tier: StockSendTier.PriceOrIncrease, FollowUp: null } || !string.Equals(configuration[Setting]?.Trim(), "true", StringComparison.OrdinalIgnoreCase)) return null;
+        if (turn.JobId is not { } jobId || turn.Origin is not { Tier: StockSendTier.PriceOrIncrease, FollowUp: null }) return null;
         var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
-        if (PlatformProfile.TryOfIgnoreCase(platformCode)?.GathersPriceSends != true) return null;
+        if (PlatformProfile.TryOfIgnoreCase(platformCode) is not { PriceSendGatherLimit: > 1 and var limit } || !Enabled(configuration, platformCode!)) return null;
         var changedAt = await StockDispatchOrigin.Job(db, tenantId, jobId).Select(x => x.CreatedAt).SingleAsync(cancellationToken);
         // One transaction holds the waiting rows from their read to their close; what a build settled stays settled when nothing is gathered.
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        var result = await GatherAsync(turn, changedAt, cancellationToken);
+        var result = await GatherAsync(turn, changedAt, limit, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return result;
     }
 
-    private async Task<JobExecutionResult?> GatherAsync(Turn turn, DateTimeOffset changedAt, CancellationToken cancellationToken)
+    private async Task<JobExecutionResult?> GatherAsync(Turn turn, DateTimeOffset changedAt, int limit, CancellationToken cancellationToken)
     {
         var (tenantId, connectionId) = (turn.TenantId, turn.ConnectionId);
-        var waiting = await WaitingAsync(tenantId, connectionId, turn.Trigger, changedAt, null, cancellationToken);
+        var waiting = await WaitingAsync(tenantId, connectionId, turn.Trigger, changedAt, null, limit, cancellationToken);
         var underWay = await LinesUnderWayAsync(tenantId, connectionId, cancellationToken);
         if (waiting.Count == 0 && !underWay.Any(line => line.VariantId == turn.VariantId)) return null;
 
@@ -69,7 +75,9 @@ internal sealed class PriceSendGathering(
                 .Where(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync && allKeys.Contains(x.JobDedupKey))
                 .Select(x => x.JobDedupKey).ToListAsync(cancellationToken))
             .Concat(gathered).ToHashSet(StringComparer.Ordinal);
-        var free = keys.Where(group => !group.Any(taken.Contains)).Select(group => group.Key).ToArray();
+        // Two lines of one marketplace code would make the marketplace (or the answer's reading) refuse the whole request: each goes by itself.
+        var twice = PriceInventorySendPolicy.VariantsSharingACode(build.Value.Lines);
+        var free = keys.Where(group => !group.Any(taken.Contains) && !twice.Contains(group.Key)).Select(group => group.Key).ToArray();
         if (free.Length < 2 || !free.Contains(turn.VariantId)) return null;
         if (free.Length < keys.Count) build = await BuildAsync(tenantId, connectionId, free, cancellationToken);
         if (!build.Succeeded) return null;
@@ -114,7 +122,7 @@ internal sealed class PriceSendGathering(
         var now = current.Lines.ToLookup(line => line.VariantId);
         var then = queued.Lines.ToLookup(line => line.VariantId);
         var moved = variantIds.Where(variantId => !then[variantId].SequenceEqual(now[variantId])).ToArray();
-        var waiting = moved.Length == 0 ? [] : await WaitingAsync(tenantId, connectionId, queued.Trigger ?? "", queued.GatheredChangedAt ?? DateTimeOffset.MinValue, moved, cancellationToken);
+        var waiting = moved.Length == 0 ? [] : await WaitingAsync(tenantId, connectionId, queued.Trigger ?? "", queued.GatheredChangedAt ?? DateTimeOffset.MinValue, moved, MaximumJobs, cancellationToken);
         var joining = waiting.Select(x => x.VariantId).Distinct().ToArray();
         var fresh = joining.Length == 0 ? null : (await BuildAsync(tenantId, connectionId, joining, cancellationToken)).Value;
         var joined = (fresh?.Lines ?? []).Select(line => line.VariantId).ToHashSet();
@@ -138,13 +146,25 @@ internal sealed class PriceSendGathering(
         return (payload, draft);
     }
 
-    // Lines of a gathered send that did not go although Pazarama did not refuse them (the split ended before them, or their part met a
-    // passing error): each goes by itself. Queued like a late answer's correction (StockProjectionOutbox.EnqueueSupersededAsync), in
+    // Lines of a gathered send that did not go although the marketplace did not refuse them (Pazarama's split ended before them, their part
+    // met a passing error, or the request was refused whole, which names no line): each goes by itself. Queued like a late answer's correction (StockProjectionOutbox.EnqueueSupersededAsync), in
     // the caller's save: never gathered again, under the connection's switches and the order read wait, with what the marks say is due.
     public Task LeaveToOwnSendsAsync(Guid tenantId, Guid connectionId, Guid jobId, IReadOnlyCollection<Guid> variantIds, CancellationToken cancellationToken) =>
         StockProjectionOutbox.EnqueueSupersededAsync(db, tenantId, connectionId, jobId, variantIds, timeProvider.GetUtcNow(), cancellationToken);
 
     public static void SettleLeft(PendingSendLog sendLog, PriceInventoryPushLine line) => sendLog.Settle(line, PriceStockSendResults.Failed, PriceStockService.NotSentRowCode, LeftToOwnSendNote);
+
+    // Whether a refusal of the whole request speaks of a gathered send's lines: one of them may be bad, and alone it gets its own refusal
+    // while the others go. A refused sign-in, a closed switch and the like would meet every line the same way and stand as they are.
+    public static bool RefusedOverItsLines(PriceInventoryJobPayload payload, AdapterError? refusal) =>
+        payload is { GatheredVariantIds: not null, Lines.Count: > 1 } && refusal is null or { Class: AdapterErrorClass.Validation };
+
+    // A send cut off part-way or failed as a whole: what went and what goes by itself.
+    public static JobExecutionResult? LeftNote(int taken, int left) => left == 0 ? null
+        : JobExecutionResult.SuccessWithNote(LeftToOwnSendCode, $"Toplu gönderim tamamlanmadı: {taken} satır gitti, {left} satır tek tek gönderilecek.");
+
+    public static JobExecutionResult LeftWholeResult(int left) => JobExecutionResult.SuccessWithNote(LeftToOwnSendCode,
+        $"Pazaryeri toplu isteği bütünüyle geri çevirdi; {left} satır tek tek gönderilecek.");
 
     // How a send whose refused lines were told apart ended, with its counts: the trace of the split on the job.
     public static JobExecutionResult IsolatedResult(int taken, int refused, int left, string? operationId)
@@ -167,7 +187,7 @@ internal sealed class PriceSendGathering(
     // a worker leasing at that moment skips them, and one it already holds is skipped here. variantIds: only those variants'.
     // Left out: a late answer's correction, a variant whose decrease is still on its way (its stock goes at the decrease's place), and a
     // change whose order read is still awaited (decision C). Every change up to changedAt has passed that wait with the running job.
-    private async Task<IReadOnlyList<Waiting>> WaitingAsync(Guid tenantId, Guid connectionId, string trigger, DateTimeOffset changedAt, IReadOnlyCollection<Guid>? variantIds, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<Waiting>> WaitingAsync(Guid tenantId, Guid connectionId, string trigger, DateTimeOffset changedAt, IReadOnlyCollection<Guid>? variantIds, int limit, CancellationToken cancellationToken)
     {
         var priority = JobPriorityPolicy.ForStockSend(StockSendTier.PriceOrIncrease);
         var only = variantIds?.Select(StockProjectionOutbox.CorrelationId).ToArray();
@@ -175,7 +195,7 @@ internal sealed class PriceSendGathering(
             SELECT * FROM integration.jobs
             WHERE "TenantId" = {tenantId} AND "ConnectionId" = {connectionId} AND "JobType" = {MarketplaceJobTypes.StockProjectionDispatch}
                 AND "Status" IN ('PENDING', 'RETRY_SCHEDULED') AND "Priority" = {priority} AND ({only}::text[] IS NULL OR "CorrelationId" = ANY ({only}::text[]))
-            ORDER BY "CreatedAt", "Id" LIMIT {MaximumJobs - 1} FOR UPDATE SKIP LOCKED
+            ORDER BY "CreatedAt", "Id" LIMIT {limit - 1} FOR UPDATE SKIP LOCKED
             """).ToListAsync(cancellationToken);
         var waiting = jobs.Select(job => Read(job, trigger)).OfType<Waiting>().ToList();
         if (waiting.Count == 0) return [];

@@ -31,6 +31,15 @@ public static class ChannelOfferChangePolicy
 
 public static class PriceInventorySendPolicy
 {
+    // The variants whose line names a marketplace code another variant's line names too (barcode, merchant SKU or Hepsiburada SKU, each
+    // among its own kind): one request cannot carry both.
+    public static IReadOnlySet<Guid> VariantsSharingACode(IReadOnlyCollection<PriceInventoryPushLine> lines)
+    {
+        IEnumerable<Guid> Shared(Func<PriceInventoryPushLine, string?> code) => lines.Where(line => !string.IsNullOrWhiteSpace(code(line)))
+            .GroupBy(line => code(line)!.Trim(), StringComparer.OrdinalIgnoreCase).Where(group => group.Count() > 1).SelectMany(group => group.Select(line => line.VariantId));
+        return Shared(line => line.Barcode).Concat(Shared(line => line.MerchantSku)).Concat(Shared(line => line.HepsiburadaSku)).ToHashSet();
+    }
+
     public static readonly TimeSpan DefaultPollDeadline = TimeSpan.FromHours(4);
     public static readonly TimeSpan PazaramaPollDeadline = TimeSpan.FromHours(8);
 

@@ -57,7 +57,7 @@ internal sealed record InvalidPriceInventoryOffer(Guid VariantId, string Sku, st
 internal sealed record PriceInventoryBuildOptions
 {
     public Guid? VariantId { get; init; }
-    // Only these variants (a gathered send, PriceSendGathering); the Pazarama build alone reads it.
+    // Only these variants (a gathered send, PriceSendGathering); every build but PTT AVM's reads it.
     public IReadOnlyCollection<Guid>? VariantIds { get; init; }
     public Guid? ProductId { get; init; }
     public bool Automatic { get; init; }
@@ -230,7 +230,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
             return await BuildN11Async(tenantId, connectionId, cancellationToken, variantId, productScope, variantScoped, automatic, invalid, resend, resendPrice);
         if (string.Equals(connection.PlatformCode, PlatformCodes.Pazarama, StringComparison.OrdinalIgnoreCase))
             return await BuildPazaramaAsync(tenantId, connectionId, cancellationToken, variantId, productScope, variantScoped, automatic, invalid, resend, resendPrice);
-        return await Standard.BuildStandardAsync(new(platformCode, externalStoreId, tenantId, connectionId, variantId, productScope, variantScoped, automatic, invalid, holdPrice, holdStock, resend), cancellationToken);
+        return await Standard.BuildStandardAsync(new(platformCode, externalStoreId, tenantId, connectionId, variantId, productScope, variantScoped, automatic, invalid, holdPrice, holdStock, resend, onlyVariants), cancellationToken);
     }
 
     // Where a stage of a price/stock build leaves it. A stage with a value of its own returns StageOutcome<ServiceResult<PriceInventoryDraft>, T>:
@@ -332,6 +332,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
         bool resendPrice = false)
     {
         var force = resend is not null;
+        var only = resend ?? onlyVariants;
         var rows = await (from offer in db.ChannelOffers.AsNoTracking()
                           join variant in db.ProductVariants.AsNoTracking() on new { offer.TenantId, offer.VariantId } equals new { variant.TenantId, VariantId = variant.Id }
                           join remoteLink in db.MarketplaceVariantLinks.AsNoTracking() on new { offer.TenantId, offer.ConnectionId, offer.VariantId } equals new { remoteLink.TenantId, remoteLink.ConnectionId, remoteLink.VariantId }
@@ -340,7 +341,7 @@ internal sealed partial class PriceInventoryComposer(AppDbContext db, OfferWrite
                           where offer.TenantId == tenantId && offer.ConnectionId == connectionId && offer.Status == "ACTIVE"
                                && (variantId == null || offer.VariantId == variantId)
                                && (productScope == null || productScope.Contains(variant.ProductId))
-                               && (resend == null || resend.Contains(offer.VariantId))
+                               && (only == null || only.Contains(offer.VariantId))
                           orderby variant.Id
                           select new { Offer = offer, Variant = variant, Inventory = inventory, StockCode = remoteLink.ExternalId, Health = remoteLink.HealthStatus, Depot = remoteLink.FulfilledByMarketplace })
             .ToListAsync(cancellationToken);

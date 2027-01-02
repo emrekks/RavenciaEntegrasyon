@@ -213,9 +213,10 @@ public sealed record PlatformProfile
     /// <summary>Whether Ürün Eşleme can be run as a summary that writes nothing (PTT AVM: PttAvmProductMapping).</summary>
     public bool PreviewsMapping { get; init; }
 
-    // One price and stock request every few seconds, with room for thousands of lines: the store's waiting price edits and increases may
-    // go together in one request (PriceSendGathering, behind its setting). The marketplace's build has to read BuildOptions.VariantIds.
-    public bool GathersPriceSends { get; init; }
+    // How many of the store's waiting price edits and increases may go together in one send (PriceSendGathering, behind its settings); 0:
+    // each goes by itself. The marketplace's build has to read BuildOptions.VariantIds. Shopify's is small: it takes its lines one by one,
+    // and a sale waits while a send of its store runs. PTT AVM's build already carries a product's other changed variants.
+    public int PriceSendGatherLimit { get; init; }
 
     /// <summary>
     /// Whether Ürün Eşleme takes the listings as a flat list: a stock code may be the other side's barcode, a listing without a panel
@@ -245,7 +246,7 @@ public sealed record PlatformProfile
             KeepsKnownListingValues = true, ReadsBrandList = true, ReadsCategoryAttributes = true, OrderCommissionSource = null, LooksUpProductImageByBarcode = true,
             SendsOrderTotal = true, TakesPriceWithoutStock = true, ListsVariantSaleState = true, ReadsCardAttributes = true, ListsImportedApprovalState = true,
             SaleReasonsRefusingPriceStock = [Domain.ListingSaleState.Blacklisted], SaleReasonsNotSent = [Domain.ListingSaleState.Archived],
-            SendsOnlyConfirmedLinks = true,
+            SendsOnlyConfirmedLinks = true, PriceSendGatherLimit = 500,
             ModelLookup = new() { ModelCode = ProductLookupSlot.Model, RetriesModelInUpperCase = true, BarcodesPerRead = SaleStatusPlatforms.TrendyolReadBatch },
             Questions = new()
             {
@@ -257,7 +258,7 @@ public sealed record PlatformProfile
         {
             Code = PlatformCodes.Hepsiburada, DisplayName = "Hepsiburada", StoreIdSignsIn = true,
             WriteEvidence = [MarketplaceCapabilities.PriceWrite, MarketplaceCapabilities.InventoryWrite, MarketplaceCapabilities.ShipmentWrite, MarketplaceCapabilities.ReturnWrite],
-            ReconcileBatchSize = 500, ReconcileMinGapSeconds = 60,
+            ReconcileBatchSize = 500, PriceSendGatherLimit = 500, ReconcileMinGapSeconds = 60,
             ReconcileMaxBatchesPerHour = 60, ReconcileStartHour = 1, ReconcileStartMinute = 25, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = false,
             KeepsKnownListingValues = true, ReadsBrandList = false, ReadsCategoryAttributes = true, LooksUpProductImageByBarcode = true, SendsOrderTotal = true,
             ReturnApprovalChoosesRefundOrExchange = true, PaidReturnApprovedOnUndecidedDay = true, ListsVariantSaleState = true, LinksOwnCreatedListingsOnRead = true, RelistsUnderNewId = true,
@@ -276,7 +277,7 @@ public sealed record PlatformProfile
             ReconcileMaxBatchesPerHour = 60, ReconcileStartHour = 1, ReconcileStartMinute = 40, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = true,
             KeepsKnownListingValues = false, ReadsBrandList = false, ReadsCategoryAttributes = true, LooksUpProductImageByBarcode = false, SendsOrderTotal = true,
             OrderCommissionSource = "N11 hakediş kaydındaki oran ve tahsil edilen tutardan", ListsVariantSaleState = true, SalePriceReadMayShowDiscount = true,
-            ApprovalChecksByStockCode = true, FlatCatalog = true, ModelLookup = new() { ModelCode = ProductLookupSlot.Model, StockCode = ProductLookupSlot.Barcode },
+            ApprovalChecksByStockCode = true, FlatCatalog = true, PriceSendGatherLimit = 500, ModelLookup = new() { ModelCode = ProductLookupSlot.Model, StockCode = ProductLookupSlot.Barcode },
             Questions = new()
             {
                 Kinds = ["PRODUCT"], Statuses = ["WAITING_FOR_ANSWER", "ANSWERED"], LiveDays = 14, FirstPage = 0,
@@ -288,7 +289,7 @@ public sealed record PlatformProfile
             Code = PlatformCodes.Pazarama, DisplayName = "Pazarama", StoreIdNamesStore = false, ReconcileBatchSize = 1000, ReconcileMinGapSeconds = 60,
             ReconcileMaxBatchesPerHour = 60, ReconcileStartHour = 1, ReconcileStartMinute = 55, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = true,
             KeepsKnownListingValues = false, ReadsBrandList = true, ReadsCategoryAttributes = true, LooksUpProductImageByBarcode = false, SendsOrderTotal = true,
-            OrderCommissionSource = "Pazarama finans hareketlerinden", ListsVariantSaleState = true, GathersPriceSends = true, FlatCatalog = true,
+            OrderCommissionSource = "Pazarama finans hareketlerinden", ListsVariantSaleState = true, PriceSendGatherLimit = 500, FlatCatalog = true,
             ModelLookup = new() { StockCode = ProductLookupSlot.Barcode, IncludesPending = true },
             Questions = new()
             {
@@ -312,7 +313,7 @@ public sealed record PlatformProfile
                 MarketplaceCapabilities.PriceWrite, MarketplaceCapabilities.InventoryWrite, MarketplaceCapabilities.ProductWrite,
                 MarketplaceCapabilities.PublicationRead, MarketplaceCapabilities.PublicationWrite
             ],
-            AddressNamesCountry = true, ReconcileBatchSize = 250, ReconcileMinGapSeconds = 180,
+            AddressNamesCountry = true, ReconcileBatchSize = 250, PriceSendGatherLimit = 25, ReconcileMinGapSeconds = 180,
             ReconcileMaxBatchesPerHour = 20, ReconcileStartHour = 2, ReconcileStartMinute = 25, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = false,
             KeepsKnownListingValues = false, Questions = null, ReadsBrandList = false, ReadsCategoryAttributes = false, OrderCommissionSource = null,
             LooksUpProductImageByBarcode = true, SendsOrderTotal = true, ListsVariantSaleState = true, ApprovalChecksByStockCode = true, MapsByBarcodeFirst = true, ShopEntersOrderCosts = true,
