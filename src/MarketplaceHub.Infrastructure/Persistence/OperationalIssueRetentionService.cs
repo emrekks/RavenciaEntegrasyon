@@ -146,7 +146,8 @@ public sealed class OperationalIssueRetentionService(AppDbContext db, TimeProvid
         // An offer issue the owner marked "Sorun Yok" is kept while its offer exists: the mark is what keeps the automatic
         // send from opening it again on the same values (OfferIssueNoProblem), also after a month with the writes off.
         // The key is parsed here into its connection and variant, and the offers are looked up by those columns (their unique
-        // index); a key that does not parse keeps nothing, as before.
+        // index); a key that does not parse keeps nothing, as before. A surplus the panel sends no stock to (MARKETPLACE_STOCK_UNSENT) has
+        // no offer by nature: its mark is kept while the variant is linked there.
         var expired = db.OperationalIssues.AcrossTenants("OperationalIssue@OperationalIssueRetentionService.DeleteResolvedAsync")
             .Where(issue => issue.Status == IssueStatus.Resolved && issue.LastSeenAt < cutoff && issue.Code != InvoiceProviderIdentityPolicy.UuidMismatchIssueCode
                 && (issue.ResolvedAt ?? issue.LastSeenAt) < cutoff
@@ -154,9 +155,9 @@ public sealed class OperationalIssueRetentionService(AppDbContext db, TimeProvid
                 && !(issue.ResolutionKind == OperationalIssueKinds.ResolvedStale && ReturnIngestionService.UnreadReturnLineCodes.Contains(issue.Code)));
         var marked = (await expired
                 .Where(issue => issue.TenantId != null && issue.DedupeKey.StartsWith(PriceInventoryOfferIssues.KeyPrefix) && issue.Summary.Contains(OfferIssueNoProblem.MarkStart))
-                .Select(issue => new { issue.Id, TenantId = issue.TenantId!.Value, issue.DedupeKey })
+                .Select(issue => new { issue.Id, TenantId = issue.TenantId!.Value, issue.DedupeKey, issue.Code })
                 .ToListAsync(cancellationToken))
-            .Select(issue => (issue.Id, issue.TenantId, Key: PriceInventoryOfferIssues.Parse(issue.DedupeKey)))
+            .Select(issue => (issue.Id, issue.TenantId, Key: PriceInventoryOfferIssues.Parse(issue.DedupeKey), Unsent: issue.Code == PriceStockOfferIssueCodes.MarketplaceStockUnsent))
             .Where(issue => issue.Key is not null)
             .ToList();
         var keep = new List<Guid>();
@@ -171,7 +172,14 @@ public sealed class OperationalIssueRetentionService(AppDbContext db, TimeProvid
                     .ToListAsync(cancellationToken))
                 .Select(offer => (offer.ConnectionId, offer.VariantId))
                 .ToHashSet();
-            keep.AddRange(tenant.Where(issue => held.Contains(issue.Key!.Value)).Select(issue => issue.Id));
+            var unsent = tenant.Where(issue => issue.Unsent).Select(issue => issue.Key!.Value.VariantId).Distinct().ToArray();
+            var linked = unsent.Length == 0 ? [] : (await db.MarketplaceVariantLinks.AsNoTracking()
+                    .Where(link => link.TenantId == tenant.Key && connectionIds.Contains(link.ConnectionId) && unsent.Contains(link.VariantId))
+                    .Select(link => new { link.ConnectionId, link.VariantId })
+                    .ToListAsync(cancellationToken))
+                .Select(link => (link.ConnectionId, link.VariantId))
+                .ToHashSet();
+            keep.AddRange(tenant.Where(issue => (issue.Unsent ? linked : held).Contains(issue.Key!.Value)).Select(issue => issue.Id));
         }
         return await expired.Where(issue => !keep.Contains(issue.Id)).ExecuteDeleteAsync(cancellationToken);
     }

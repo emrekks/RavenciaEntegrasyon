@@ -134,6 +134,10 @@ public static class OrphanedOperationalIssues
     private static Rule ConnectionGoneRule(string code, params string[] prefixes) =>
         new($"connection-gone:{code}", code, SubjectGone, "kaydın pazaryeri bağlantısı silinmiş.", $"{KeyStarts(prefixes)} AND {ConnectionGone}");
 
+    // The codes a record under PriceInventoryOfferIssues.Key carries: the send's refusals, and the surplus the panel sends no
+    // stock to, which has no offer by nature and so is not in the offer-gone rule.
+    private static IEnumerable<string> OfferRecordCodes => [.. PriceStockOfferIssueCodes.All, PriceStockOfferIssueCodes.MarketplaceStockUnsent];
+
     // In order: a rule resolves what it matches before the next one runs, and the prediction query attributes each issue to
     // the first rule that matches it, the same way.
     public static readonly IReadOnlyList<Rule> Rules =
@@ -145,7 +149,7 @@ public static class OrphanedOperationalIssues
         VariantGoneRule("variant-gone", "PRODUCT_ATTRIBUTE_VALUE_UNMAPPED", KeyStarts("product-attribute-value:")),
         // stock-projection-offer-invalid:{connection:N}:{variant:N} (PriceInventoryOfferIssues.Key): the variant whose offer
         // the automatic send left out.
-        .. PriceStockOfferIssueCodes.All.Select(code => VariantGoneRule("variant-gone", code, $"{KeyStarts(PriceInventoryOfferIssues.KeyPrefix)} AND {Hex32AtThreeAlone}")),
+        .. OfferRecordCodes.Select(code => VariantGoneRule("variant-gone", code, $"{KeyStarts(PriceInventoryOfferIssues.KeyPrefix)} AND {Hex32AtThreeAlone}")),
         // product-sync-model-code-conflict:{connection}:{variant:N} (CatalogImportService): the variant whose model code change clashed.
         VariantGoneRule("variant-gone", ModelCodeUniquenessPolicy.ChangeConflictCode, $"{KeyStarts("product-sync-model-code-conflict:")} AND {Hex32AtThreeAlone}"),
         // PttAVM keys its variant warnings by the panel variant (PttAvmProductMapping: no code, colour/size not listed, code taken):
@@ -226,7 +230,7 @@ public static class OrphanedOperationalIssues
         ConnectionGoneRule(UnmatchedOrderLineNotices.IssueCode, UnmatchedOrderLineNotices.KeyPrefix),
         ConnectionGoneRule(HepsiburadaStatuslessOrders.MissingLineCode, HepsiburadaStatuslessOrders.MissingLinePrefix),
         ConnectionGoneRule(ListingObserveCode, "listing-verify-observe:"),
-        .. PriceStockOfferIssueCodes.All.Select(code => ConnectionGoneRule(code, PriceInventoryOfferIssues.KeyPrefix)),
+        .. OfferRecordCodes.Select(code => ConnectionGoneRule(code, PriceInventoryOfferIssues.KeyPrefix)),
         ConnectionGoneRule(ModelCodeUniquenessPolicy.ChangeConflictCode, "product-sync-model-code-conflict:"),
         ConnectionGoneRule(PttAvmCodeNotModelCode, "pttavm-product-code:"),
         // pttavm-listing-profile-model:{connection}:{model code} (CatalogImportService.PttAvmModelProfileProductIdsAsync); the

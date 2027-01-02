@@ -182,7 +182,8 @@ internal static class OfferIssueNoProblem
     {
         if (issue.Status != IssueStatus.Resolved || issue.TenantId is not { } tenantId || FingerprintOf(issue.Summary) is not { } marked) return false;
         var (current, previous, offerFound) = await CurrentAsync(db, tenantId, connectionId, variantId, code, cancellationToken);
-        return offerFound && marked == (marked.StartsWith(CurrentShape, StringComparison.Ordinal) ? current : previous);
+        // A surplus the panel sends nothing to (MARKETPLACE_STOCK_UNSENT) has no offer by nature.
+        return (offerFound || code == PriceStockOfferIssueCodes.MarketplaceStockUnsent) && marked == (marked.StartsWith(CurrentShape, StringComparison.Ordinal) ? current : previous);
     }
 }
 

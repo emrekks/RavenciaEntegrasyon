@@ -833,6 +833,14 @@ ama yarım veriyle başlamaz; Fiyat ve Stok Gönderimleri satırları o ana kada
 - **Stok farkının yanındaki not** (Pazaryeri Karşılaştırması): "Fiyat-stok gönderimi yolda" yalnız o teklifin stoğu süren bir işte gidiyorsa,
   "Panel stoğu değişti, gönderim bekliyor" sıradaki gönderimi bekliyorsa yazar. Teklifin açık bir Gönderilemeyen Teklif kaydı varsa (kodu eksik
   PttAVM ürününde bütün bedenlerinde) "Bu teklif gönderilemiyor, nedeni Sorunlar'da" yazar (`MarketplaceComparisonJob.cs` › `NoteStockDifferences`).
+- **Panelin stok göndermediği ilanda fazla stok**: panelde satış fiyatı olmadığı için teklifi açılmamış ya da teklifi duraklatılmış bir ilan
+  o okumada satışta görünür ve pazaryerindeki stoğu panelinkinden fazlaysa, bütün kataloğu okuyan karşılaştırma (saatlik/gece okuması da) o ilan için bir
+  **Gönderilemeyen Teklif** kaydı açar: iki stoğu, nedeni ve ne yapılacağını yazar. Kayıt ilan başına bir kez açılır; her okumada yeniden açılmaz.
+  İlan satıştan ya da pazaryerinden kalkınca, stok farkı bitince ya da teklif etkinleşince sonraki böyle okumada kendiliğinden kapanır; ilanı ya da
+  stoğu okunamayan kayıt açık kalır. Mağazanın otomatik gönderimi kapalıyken yeni kayıt açılmaz; açık olan, sonraki bütün katalog okumasına kadar
+  durur. **Sorun Yok** denince ilanın kodu değişmedikçe yeniden açılmaz. Panelden satışa kapatılan, panelde arşivlenmiş ya da eşleşmesi olmayan,
+  pazaryeri stoğu panelinkini aşmayan ilan için kayıt açılmaz; PttAVM'nin karşılaştırma okuması satış durumunu yazmadığından orada da açılmaz.
+  Hiçbir şey gönderilmez, teklif açılmaz (`UnsentOversellNotices.cs` › `ApplyAsync`).
 - **Karşılaştırma okuması satış durumunu da yazar** (19 Ara 2026): Trendyol, Hepsiburada, N11, Pazarama ve Shopify'da Pazaryeri
   Karşılaştırması ve Stok ve Fiyat Kontrolü'nün saatlik/gece okuması, sayfada adı geçen bağlı varyantların satış durumunu gece
   doğrulamasıyla aynı kuralla kaydeder; bağlantının sağlığına, görülme zamanına ve gönderimlere dokunmaz. Önce gün içinde

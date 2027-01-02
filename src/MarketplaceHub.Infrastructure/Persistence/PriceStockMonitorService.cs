@@ -186,7 +186,8 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
             variants.TryGetValue(variantId, out var variant);
             offerByVariant.TryGetValue(variantId, out var offer);
             return new PriceStockInvalidOfferView(offer?.Id, variantId, variant?.ProductId, variant?.Sku, variant?.Barcode, variant?.Title, VariantLabel(variant?.OptionSignature),
-                issue.Code, issue.Summary, variant?.ListPrice, variant?.SalePrice, offer?.ListPrice, offer?.SalePrice, offer?.Currency, issue.LastSeenAt);
+                issue.Code == PriceStockOfferIssueCodes.MarketplaceStockUnsent ? PriceStockOfferIssueCodes.ChannelOfferInvalid : issue.Code,
+                issue.Summary, variant?.ListPrice, variant?.SalePrice, offer?.ListPrice, offer?.SalePrice, offer?.Currency, issue.LastSeenAt);
         }).ToList();
         var reasons = rows.GroupBy(x => x.ReasonCode, StringComparer.Ordinal).Select(group => new PriceStockReasonCountView(group.Key, group.Count()))
             .OrderByDescending(x => x.Count).ThenBy(x => x.Code, StringComparer.Ordinal).ToList();

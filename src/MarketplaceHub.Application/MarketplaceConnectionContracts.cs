@@ -308,6 +308,9 @@ public static class PriceStockOfferIssueCodes
     public const string PttAvmProductCodeMissing = "PTTAVM_PRODUCT_CODE_MISSING";
     // Two variants of a PttAVM product would go under one colour and size, so the product stays out: one issue, on the first of the two.
     public const string PttAvmVariantNameRepeated = "PTTAVM_VARIANT_NAME_REPEATED";
+    // Not a refusal of a send, so not in All: a comparison read found the listing on sale with more stock than the panel holds,
+    // and the panel sends it none (no offer, or a paused one). The invalid-offers list shows it under ChannelOfferInvalid.
+    public const string MarketplaceStockUnsent = "MARKETPLACE_STOCK_UNSENT";
     public static IReadOnlyList<string> All { get; } = [ChannelOfferInvalid, HepsiburadaListingLinkRequired, HepsiburadaListingCodeInvalid, PazaramaBarcodeInvalid, PttAvmProductCodeMissing,
         PttAvmVariantNameRepeated];
     public static bool IsOfferProblem(string? code) => code is not null && All.Contains(code);

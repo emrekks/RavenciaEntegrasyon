@@ -10,7 +10,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // catalog through the adapter read the imports and the link verification use (IProductPort.ListCatalogAsync), in slices
 // that resume from the saved page, and stores per linked variant what the chosen fields say on both sides. It never writes
 // to a marketplace and never writes the panel's stock, prices, links or products; of a link it records only the sale state the
-// read names, where the list names one per variant (MarketplaceComparisonPolicy.RecordsSaleState).
+// read names, where the list names one per variant (MarketplaceComparisonPolicy.RecordsSaleState). A whole-catalog read also
+// opens and closes the records of listings sold with more stock than the panel holds and sends (UnsentOversellNotices).
 internal sealed class MarketplaceComparisonJob(
     AppDbContext db,
     IProductPort products,
@@ -118,6 +119,9 @@ internal sealed class MarketplaceComparisonJob(
         }
 
         var (linked, missing) = await RecordMissing(tenantId, connection, comparison, cancellationToken);
+        // Before the notes: a surplus the panel sends no stock to is a "cannot be sent" record (its rows are PASSIVE_OFFER, never noted).
+        if (comparison.Scope == MarketplaceComparisonPolicy.ScopeAll && fields.Contains(MarketplaceComparisonFields.Stock))
+            await UnsentOversellNotices.ApplyAsync(db, connection, comparison, timeProvider.GetUtcNow(), cancellationToken);
         await NoteStockDifferences(tenantId, connection, comparison, cancellationToken);
         // A read that found almost none of the linked variants says its result cannot be trusted (never a quiet "Missing").
         return await Finish(comparison, MarketplaceComparisonStatuses.Completed, MarketplaceComparisonPolicy.LowMatchWarning(linked - missing, linked), cancellationToken);
