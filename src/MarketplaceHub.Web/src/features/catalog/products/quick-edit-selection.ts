@@ -3,7 +3,7 @@
 // in any order: colours alone take their whole rows, sizes alone their whole columns, both together only where they meet.
 // Variants ticked one by one (or with Tümünü Seç) while no colour or size is ticked are `picks` and stay beside them; a variant
 // toggled while one is ticked is an exception (`hand`) until the next tick of a colour or size.
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 export type Axis = 'color' | 'size'
 export type SelectableCell = { id: string } & Record<Axis, string>
@@ -92,3 +92,11 @@ export function useMatrixSelection(cells: Cells) {
   }
 }
 export type MatrixSelectionControl = ReturnType<typeof useMatrixSelection>
+
+// What Uygula found at the applied value already. It has no draft, but its tick goes with the saved ones' (quick-edit-saved-ticks.ts), unless it was
+// unticked meanwhile: a tick made after it is for the next values.
+export function useSettled(selected: ReadonlySet<string>) {
+  const settled = useRef(new Set<string>())
+  useEffect(() => { for (const id of settled.current) if (!selected.has(id)) settled.current.delete(id) }, [selected])
+  return settled
+}

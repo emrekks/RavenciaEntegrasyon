@@ -18,16 +18,18 @@ export function dropSaved(cells: Cells, selection: MatrixSelection, saved: Reado
   if (left.size === selected.length) return selection
   if (!left.size) return emptySelection
   const stays = (cell: SelectableCell) => left.has(cell.id)
+  // What a head may go on taking: a variant left, and one taken out of it by hand (it stays out, as an exception) that was not saved.
+  const mayTake = (cell: SelectableCell) => stays(cell) || (selection.hand[cell.id] === false && !saved.has(cell.id))
   const taken = cells.filter(meets(selection))
   // The ticked heads with a variant left: of all axes, or for one axis only those with nothing saved in them.
   for (const whole of [undefined, ...axes]) {
     const heads = { ...emptySelection }
-    for (const axis of axes) heads[axis] = selection[axis].filter(key => { const own = inHead(taken, axis, key); return own.some(stays) && (axis !== whole || own.every(stays)) })
-    const takes = meets(heads)
-    if (!hasAxis(heads) || !cells.filter(takes).every(stays)) continue
+    for (const axis of axes) heads[axis] = selection[axis].filter(key => { const own = inHead(taken, axis, key); return own.some(stays) && (axis !== whole || own.every(mayTake)) })
+    const inHeads = cells.filter(meets(heads))
+    if (!hasAxis(heads) || !inHeads.every(mayTake)) continue
     // Beside them: what was ticked singly stays so, and a variant added by hand stays an exception until the next tick of a colour or size.
-    const beside = [...left].filter(id => !selection.hand[id]); const inHeads = new Set(idsOf(cells.filter(takes)))
-    return { ...heads, picks: beside.filter(id => !inHeads.has(id) || selection.picks.includes(id)), hand: Object.fromEntries([...left].filter(id => selection.hand[id] && !inHeads.has(id)).map(id => [id, true])) }
+    const own = new Set(idsOf(inHeads)); const { hand } = selection
+    return { ...heads, picks: [...left].filter(id => !hand[id] && (!own.has(id) || selection.picks.includes(id))), hand: Object.fromEntries(Object.entries(hand).filter(([id, on]) => on ? left.has(id) && !own.has(id) : own.has(id))) }
   }
   return { ...emptySelection, picks: [...left] }
 }

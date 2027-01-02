@@ -176,6 +176,16 @@ describe('the ticks after Kaydet', () => {
     expect(ticked()).toEqual([row('m0-Gri-M')])
   })
 
+  it('go from the variants already at the applied value too, unless they were unticked and ticked again for the next values', async () => {
+    await open(1); await tick('Gri')
+    await apply('500')
+    await tick('Gri'); await tick('Siyah')
+    await apply('450')
+    await tick('Gri')
+    await save()
+    expect(ticked()).toEqual(['S', 'M', 'L', 'XL', '2XL'].map(size => row(`m0-Gri-${size}`)))
+  })
+
   it('stay when nothing was saved: Uygula alone, and Vazgeç', async () => {
     await open(1); await tick('Gri')
     await apply('450')

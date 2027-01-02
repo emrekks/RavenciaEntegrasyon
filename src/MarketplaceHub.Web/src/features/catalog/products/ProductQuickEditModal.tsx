@@ -29,7 +29,7 @@ import { QuickEditResult, quickEditTone } from './QuickEditResult'
 import { costText, noCostSaved, QuickCostCell, quickEditValueTabs, readCost, type ValueTab } from './quick-edit-cost'
 import { useStockDrafts } from './quick-edit-stock-drafts'
 import { loadApplied, loadDraftApply, loadSaveReport } from './quick-edit-loaders'
-import { useMatrixSelection } from './quick-edit-selection'
+import { useMatrixSelection, useSettled } from './quick-edit-selection'
 import { longListTexts, savedColumnTexts } from './quick-edit-long-list'
 import { QuickEditHead } from './QuickEditHead'
 import { QuickEditBar } from './QuickEditBar'
@@ -219,8 +219,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
   const settledPriceKey = settledPriceKeys.join('\n')
   const removePriceDrafts = priceDrafts.remove
   useEffect(() => { if (settledPriceKey) removePriceDrafts(settledPriceKey.split('\n')) }, [settledPriceKey, removePriceDrafts])
-  // settled: what Uygula found at the applied value already. It has no draft, but its tick goes with the saved ones' (quick-edit-saved-ticks.ts).
-  const selection = useMatrixSelection(selectable); const activeSelection = selection.ids; const settled = useRef(new Set<string>())
+  const selection = useMatrixSelection(selectable); const activeSelection = selection.ids; const settled = useSettled(selection.selected)
   const selectedSummary = useMemo(() => selectionSummary(activeSelection.flatMap(id => itemById.get(id)?.variant ?? [])), [activeSelection, itemById])
   const [stockAction, setStockAction] = useState<'SET' | 'ADD' | 'SUBTRACT'>('SET'); const [notice, setNotice] = useState(''); const [saving, setSaving] = useState(false); const saveOnce = useSubmitLock(); const [priceOperation, setPriceOperation] = useState<PriceOperation>('SET'); const [mirrorList, setMirrorList] = useState(true)
   // Where a price change goes: the panel's own price (preset: it sends nothing to a marketplace) or one channel the
@@ -347,7 +346,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
     if (stepValue === 'cost') {
       const done = (await import('./quick-edit-cost-write')).applyCostValue({ operation: priceOperation, text: costAmount, variants: sortedVariants.filter(value => targetSet.has(value.variant.id)).map(value => value.variant), draftOf: id => costDrafts.get(id)?.value, summary: selectedSummary })
       if (!done.ok) return refuse(done.title, done.message)
-      costDrafts.together(() => { for (const [id, value, original] of done.drafts) costDrafts.set(id, value, original) }); clearRowErrors(done.drafts.map(([id]) => `c:${id}`)); for (const [id, value, original] of done.drafts) if (value === original) settled.current.add(id)
+      costDrafts.together(() => { for (const [id, value, original] of done.drafts) costDrafts.set(id, value, original) }); clearRowErrors(done.drafts.map(([id]) => `c:${id}`)); for (const [id, value, original] of done.drafts) settled.current[value === original ? 'add' : 'delete'](id)
       setNotice(done.notice); setApplied(done.applied); return
     }
     const priceRequested = stepValue === 'price' && ((showListPrice && listPrice.trim() !== '') || salePrice.trim() !== ''); const stockRequested = stepValue === 'stock' && stockAmount.trim() !== ''
@@ -405,7 +404,7 @@ export function ProductQuickEditModal({ products: savedProducts = [], connection
     }
     stockDrafts.together(() => { for (const [id, target, shown] of nextStock) if (stockAction === 'SET') stockDrafts.set(id, String(target), shown); else stockDrafts.add(id, stockTarget(stockAction, amount ?? 0, 0), target, shown) })
     priceDrafts.together(() => { for (const [key, value, original] of nextPrice) setPriceDraft(key, value, original) })
-    clearRowErrors([...nextStock.map(([id]) => `s:${id}`), ...nextPrice.map(([key]) => `p:${key}`)]); for (const [id, target, shown] of nextStock) if (target === shown) settled.current.add(id); for (const [key, value, original] of nextPrice) if (samePriceDraft(value, original)) settled.current.add(key.split('|')[0])
+    clearRowErrors([...nextStock.map(([id]) => `s:${id}`), ...nextPrice.map(([key]) => `p:${key}`)]); for (const [id, target, shown] of nextStock) settled.current[target === shown ? 'add' : 'delete'](id); for (const [key, value, original] of nextPrice) settled.current[samePriceDraft(value, original) ? 'add' : 'delete'](key.split('|')[0])
     const filled = nextStock.length + nextPrice.length; const defaultedNote = saleDefaulted.length && list != null && !adjusting ? ` Satış fiyatı girilmediği için ${saleDefaulted.length} varyantın satış fiyatı liste fiyatına (${formatMoney(list, saleDefaulted[0].currency)}) eşitlendi; kontrol edin.` : ''
     if (failures.length) { setNotice(`Başarısız: ${bulkEditSummary(targetIds.length, failures)}${listPassHint(activeTab?.field, showListPrice, failures)}${filled ? ` ${filled} hücre taslak oldu.` : ''}${defaultedNote}`); return }
     setNotice(`${filled} hücre taslak oldu; hiçbir şey kaydedilmedi. Kaydetmek için alttaki çubuktaki Kaydet’e basın.${defaultedNote}`)

@@ -135,6 +135,13 @@ describe('the colour × size selection', () => {
       expect(ids(drop(run(color('Gri')), 'Gri-L', 'not ticked'))).toEqual(['Gri-4XL', 'Gri-XL'])
     })
 
+    it('keeps a colour with a variant taken out by hand: a size ticked after it still narrows it', () => {
+      const next = drop(run(color('Gri'), color('Bordo'), pick('Bordo-L', false)), ...row('Gri'))
+      expect([next.color, next.picks]).toEqual([['Bordo'], []])
+      expect(ids(next)).toEqual(row('Bordo').filter(id => id !== 'Bordo-L').sort())
+      expect(ids(size('XL')(next))).toEqual(['Bordo-XL'])
+    })
+
     it('leaves exactly what was ticked and not saved, whatever was ticked and however', () => {
       let seed = 7
       const random = (below: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 2147483648 * below) }
