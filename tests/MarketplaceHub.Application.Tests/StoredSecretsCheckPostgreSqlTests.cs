@@ -42,7 +42,7 @@ public sealed class StoredSecretsCheckPostgreSqlTests(PostgreSqlTenantIsolationF
             {
                 await db.Database.ExecuteSqlRawAsync("SET LOCAL session_replication_role = replica");
                 var user = Guid.CreateVersion7();
-                db.UserSecurities.Add(new UserSecurity { UserId = user, TotpState = TotpState.Enabled, ProtectedTotpSecret = BoundSecret.Protect(written.CreateProtector(AuthEndpoints.TotpPurpose), BoundSecret.UserScope(user), "secret") });
+                db.UserSecurities.Add(new UserSecurity { UserId = user, TotpState = TotpState.Enabled, ProtectedTotpSecret = BoundSecret.Protect(written.CreateProtector(BoundSecret.TotpPurpose), BoundSecret.UserScope(user), "secret") });
                 foreach (var recipient in new[] { "{}", "{\"Name\":\"x\"}" })
                     db.InvoicePartySnapshots.Add(new InvoicePartySnapshot { Id = Guid.CreateVersion7(), TenantId = tenant.Id, InvoiceId = Guid.CreateVersion7(), Role = "RECEIVER", ProtectedContent = written.CreateProtector("MarketplaceHub.InvoicePartySnapshot.v1").Protect(recipient), ContentHash = "x", CreatedAt = now });
                 await db.SaveChangesAsync();

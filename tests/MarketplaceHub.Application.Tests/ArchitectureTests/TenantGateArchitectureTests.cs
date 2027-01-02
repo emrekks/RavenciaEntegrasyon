@@ -21,6 +21,8 @@ public sealed class TenantGateArchitectureTests
         ["StoreClaims.cs"] = 1,
         // The secrets to hide in a run's log text.
         ["InlineRunSecrets.cs"] = 1,
+        // "secrets check" (a command, no HTTP): whether the value opens, counted for the restore drill; nothing is sent or returned.
+        ["StoredSecretsCheck.cs"] = 2,
     };
 
     private static readonly Regex Read = new(@"BoundSecret\.UnprotectForConnection\(", RegexOptions.CultureInvariant);

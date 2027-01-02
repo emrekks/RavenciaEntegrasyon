@@ -1,10 +1,10 @@
 using System.Security.Cryptography;
 using MarketplaceHub.Infrastructure.Persistence;
-using MarketplaceHub.Infrastructure.Security;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
-namespace MarketplaceHub.Api.Security;
+namespace MarketplaceHub.Infrastructure.Security;
 
 // "secrets check": do the encrypted values in the database open with this key ring and certificate? The monthly restore drill asks it of a
 // restored set (deploy/backup/restore-drill.sh), because a panel without its keys starts and answers "healthy" all the same. It only
@@ -29,7 +29,7 @@ public static class StoredSecretsCheck
         var webhooks = (await db.WebhookSubscriptions.AcrossTenants("WebhookSubscription@StoredSecretsCheck.CountAsync").AsNoTracking()
                 .Where(x => x.ProtectedVerifierSecret != "").Select(x => new { x.TenantId, x.ConnectionId, x.ProtectedVerifierSecret }).ToListAsync(cancellationToken))
             .ConvertAll(x => Opens(() => BoundSecret.UnprotectForConnection(webhookPurpose, x.TenantId, x.ConnectionId, x.ProtectedVerifierSecret)));
-        var totpPurpose = protection.CreateProtector(AuthEndpoints.TotpPurpose);
+        var totpPurpose = protection.CreateProtector(BoundSecret.TotpPurpose);
         var authenticators = (await db.UserSecurities.AsNoTracking()
                 .Where(x => x.ProtectedTotpSecret != null).Select(x => new { x.UserId, x.ProtectedTotpSecret }).ToListAsync(cancellationToken))
             .ConvertAll(x => Opens(() => BoundSecret.Unprotect(totpPurpose, BoundSecret.UserScope(x.UserId), x.ProtectedTotpSecret!)));

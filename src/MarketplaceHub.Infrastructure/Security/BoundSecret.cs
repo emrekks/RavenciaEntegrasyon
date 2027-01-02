@@ -16,6 +16,8 @@ public static class BoundSecret
     public const string Prefix = "b1.";
     // The one data-protection purpose of a connection's saved credential: every writer and reader of PlatformCredential.ProtectedPayload creates its protector with it.
     public const string CredentialPurpose = "MarketplaceHub.PlatformCredential.v1";
+    // The same for a user's authenticator secret (UserSecurity.ProtectedTotpSecret).
+    public const string TotpPurpose = "MarketplaceHub.Totp.v1";
 
     // Every secret is saved bound since 20 October 2026. The day is later than that, so that no connection of the change-over is caught.
     private static readonly DateTimeOffset EveryConnectionBoundSince = new(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);

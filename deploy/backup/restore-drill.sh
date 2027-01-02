@@ -381,7 +381,7 @@ restored_keys="$(sudo docker run --rm -v "$private_volume:/restore:ro" "$postgre
 secrets_check() {
   local output
   sudo docker rm -f "$secrets_container" >/dev/null 2>&1 || true
-  output="$(sudo timeout 300 docker run --rm --name "$secrets_container" "${common_args[@]}" \
+  output="$(sudo timeout -k 15 300 docker run --rm --name "$secrets_container" "${common_args[@]}" \
     -v "$app_connection_file:/run/secrets/app_db_connection:ro" "$@" "$app_image" api/MarketplaceHub.Api.dll secrets check 2>&1)" || true
   grep -m 1 -E '^Secrets check: readable=[0-9]+ total=[0-9]+( [A-Za-z]+=[0-9]+/[0-9]+)*$' <<<"$output" || true
 }
