@@ -66,6 +66,8 @@ export async function runStability(page, { shots, tag, name, button, prepare, ho
     await input.focus(); await input.fill(value); await input.blur()
     await until('taslak sayacı', page.locator(`${parts.primary}[data-count="1"]`))
   }
+  // A confirm window ignores what is pressed in its first half second (dialog-surface.tsx, usePressGuard).
+  const confirm = async () => { await page.waitForTimeout(600); await page.locator(dialogSave).click() }
   await page.locator(button).first().click()
   const input = page.locator(parts.input).first()
   await until('pencere açılışı (ilk giriş kutusu)', input)
@@ -79,7 +81,7 @@ export async function runStability(page, { shots, tag, name, button, prepare, ho
   await until('onay penceresi', page.locator(dialogSave))
   await take('2-onay')
   hold.arm('ok')
-  await page.locator(dialogSave).click()
+  await confirm()
   await caught('kayıt isteği (ilk tur)')
   await until('Kaydediliyor durumu (ilk tur)', page.locator(`${parts.primary}:has-text("Kaydediliyor")`))
   await take('3-kaydediliyor')
@@ -90,7 +92,7 @@ export async function runStability(page, { shots, tag, name, button, prepare, ho
   await page.locator(parts.primary).click()
   await until('onay penceresi (hata turu)', page.locator(dialogSave))
   hold.arm('fail')
-  await page.locator(dialogSave).click()
+  await confirm()
   await caught('kayıt isteği (hata turu)')
   await until('Kaydediliyor durumu (hata turu)', page.locator(`${parts.primary}:has-text("Kaydediliyor")`))
   hold.release()

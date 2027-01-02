@@ -741,7 +741,7 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
     }
 
     private Task<Dictionary<Guid, ReportLearnedFee>> LearnedFeesAsync(Guid tenantId, IReadOnlyDictionary<Guid, ReportChannelView> allowed, CancellationToken cancellationToken) =>
-        ReportLearnedFees.ReadAsync(db, tenantId, [.. allowed.Values.Where(channel => channel.PlatformCode == PlatformCodes.Hepsiburada).Select(channel => channel.Id)], timeProvider.GetUtcNow(), cancellationToken);
+        ReportLearnedFees.ReadAsync(db, tenantId, [.. allowed.Values.Where(channel => PlatformProfile.TryOf(channel.PlatformCode) is { LearnsServiceFeeShare: true }).Select(channel => channel.Id)], timeProvider.GetUtcNow(), cancellationToken);
 
     // By Hepsiburada order: the desi Hepsiburada put on its lines (ReportParcelDesi.Declared); an order without one is left out.
     private async Task<IReadOnlyDictionary<Guid, decimal>> DeclaredDesiAsync(Guid tenantId, IReadOnlyDictionary<Guid, ReportChannelView> allowed, IReadOnlyList<ReportOrderRow> orders,

@@ -233,6 +233,12 @@ public sealed record PlatformProfile
     /// </summary>
     public bool ShopEntersOrderCosts { get; init; }
 
+    /// <summary>
+    /// Whether the service fee of an order without its record is estimated from the share the store's own records show
+    /// (ReportLearnedFees): Hepsiburada, whose records name what the customer paid beside each fee.
+    /// </summary>
+    public bool LearnsServiceFeeShare { get; init; }
+
     /// <summary>How "Eşleştirmeyi Dene" asks for one unmatched panel model without reading the catalog (ModelListingReader).</summary>
     public required ModelLookupProfile ModelLookup { get; init; }
 
@@ -261,7 +267,7 @@ public sealed record PlatformProfile
             ReconcileBatchSize = 500, PriceSendGatherLimit = 500, ReconcileMinGapSeconds = 60,
             ReconcileMaxBatchesPerHour = 60, ReconcileStartHour = 1, ReconcileStartMinute = 25, ReadsStockPerVariant = true, InvoiceLinkPanelOnly = false,
             KeepsKnownListingValues = true, ReadsBrandList = false, ReadsCategoryAttributes = true, LooksUpProductImageByBarcode = true, SendsOrderTotal = true,
-            ReturnApprovalChoosesRefundOrExchange = true, PaidReturnApprovedOnUndecidedDay = true, ListsVariantSaleState = true, LinksOwnCreatedListingsOnRead = true, RelistsUnderNewId = true,
+            ReturnApprovalChoosesRefundOrExchange = true, PaidReturnApprovedOnUndecidedDay = true, ListsVariantSaleState = true, LinksOwnCreatedListingsOnRead = true, RelistsUnderNewId = true, LearnsServiceFeeShare = true,
             ApprovalChecksByStockCode = true, ApprovalLookupScreen = "Merchant Panel > Aksiyon Bekleyen Ürünler'den",
             OrderCommissionSource = "Hepsiburada muhasebe kayıtlarından (komisyon faturası, iadesi ve düzeltmesi)",
             ModelLookup = new() { AsksBarcode = false, StockCode = ProductLookupSlot.StockCode, LinksByOwnCodeOnly = true },

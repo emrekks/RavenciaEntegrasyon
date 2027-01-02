@@ -14,7 +14,7 @@ internal sealed record ReportPlatformOrderCost(ReportPlatformCosts.Estimate Cost
         var own = input.Own(order.Order.ConnectionId);
         // On a marketplace a part sent back travels back as a parcel of its own, as a whole order does (live: Hepsiburada billed two parcels on
         // both partial returns it had). An own shop says what a fully returned order costs it.
-        var returned = order.Back > 0 && (order.Kept == 0m || order.PlatformCode != PlatformCodes.Shopify);
+        var returned = order.Back > 0 && (order.Kept == 0m || PlatformProfile.TryOf(order.PlatformCode) is not { ShopEntersOrderCosts: true });
         var learned = input.LearnedFees?.GetValueOrDefault(order.Order.ConnectionId);
         var estimate = ReportPlatformCosts.For(order.PlatformCode, order.Amount, StoppageBase(order), returned, desi, carrier, Paid(order),
             input.StoreCosts?.GetValueOrDefault(order.Order.ConnectionId), input.OrderExtras.GetValueOrDefault(order.Order.Id)?.PaymentGateways, own,

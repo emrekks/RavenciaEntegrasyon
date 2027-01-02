@@ -337,6 +337,7 @@ for monthly_job in restore-drill maintenance; do
   monthly_since="$(read_state "monthly_${monthly_job}_since")"
   [[ "$monthly_since" =~ ^[0-9]+$ ]] || monthly_since="$now"
   write_state "monthly_${monthly_job}_since" "$monthly_since"
+  # shellcheck disable=SC2154 # monthly_state_dir: lib.sh
   monthly_done="$("${sudo_cmd[@]}" cat -- "$monthly_state_dir/$monthly_job.last-success" 2>/dev/null || true)"
   if [[ "$monthly_done" =~ ^[0-9]+$ ]] && (( monthly_done > monthly_since )); then monthly_since="$monthly_done"; fi
   monthly_days="$(( (now - monthly_since) / 86400 ))"

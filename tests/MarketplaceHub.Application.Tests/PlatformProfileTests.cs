@@ -51,6 +51,10 @@ public sealed class PlatformProfileTests
         }
     }
 
+    [Fact]
+    public void Only_Hepsiburada_learns_its_service_fee_share() =>
+        Assert.Equal(["HEPSIBURADA"], PlatformProfile.All.Where(profile => profile.LearnsServiceFeeShare).Select(profile => profile.Code));
+
     // A new store's webhook opens with it only at Trendyol: Hepsiburada's is set up by hand, Shopify's takes the app's client secret.
     [Fact]
     public void Only_a_new_Trendyol_store_opens_with_its_webhook() =>

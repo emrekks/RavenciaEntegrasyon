@@ -95,7 +95,7 @@ public sealed class StoreCostFiguresService(AppDbContext db, ConnectionAuditTrai
         }
         var (perOrder, ofSale) = ReportPlatformCosts.ServiceFee(platformCode);
         // Hepsiburada: the mean of what the store's own records charged, as its orders are estimated (ReportLearnedFees).
-        if (platformCode == PlatformCodes.Hepsiburada
+        if (PlatformProfile.TryOf(platformCode) is { LearnsServiceFeeShare: true }
             && (await ReportLearnedFees.ReadAsync(db, tenantId, [connectionId], timeProvider.GetUtcNow(), cancellationToken)).GetValueOrDefault(connectionId) is { } learnedFee)
             perOrder = learnedFee.PerOrder;
         return new(rate, null, false, ofSale > 0m ? null : MoneyRounding.Round(perOrder), ofSale > 0m ? PercentRounding.Percent(ofSale * 100m) : null);
